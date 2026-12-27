@@ -19,91 +19,211 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Reconstruct and validate source archive
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Recover source archive, including partial ZIP salvage
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $parts = Get-ChildItem -Path "source" -Filter "*.b64" | Sort-Object Name
-          if ($parts.Count -lt 2) {
-            throw "Expected at least two base64 source parts in source/."
-          }
+          @'
+          from pathlib import Path
+          import base64
+          import binascii
+          import json
+          import struct
+          import zlib
+          import zipfile
 
-          $encoded = ($parts | ForEach-Object {
-            [System.IO.File]::ReadAllText($_.FullName).Trim()
-          }) -join ""
+          source = Path("source")
+          parts = sorted(source.glob("*.b64"))
+          if len(parts) < 2:
+              raise SystemExit("Expected at least two .b64 source parts in source/.")
 
-          Write-Host "Parts: $($parts.Count); encoded characters: $($encoded.Length)"
-          if ($encoded -match "[^A-Za-z0-9+/=]") {
-            throw "Source parts contain characters outside the base64 alphabet."
-          }
+          encoded = "".join(p.read_text(encoding="utf-8").strip() for p in parts)
+          if any(c not in "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=" for c in encoded):
+              raise SystemExit("Source parts contain non-Base64 characters.")
 
-          # The uploaded parts currently have a total length ending in modulo 4 = 1.
-          # Test the likely one-character trailing-copy correction, but validate the ZIP before accepting it.
-          $candidates = @()
-          if (($encoded.Length % 4) -eq 0) { $candidates += $encoded }
-          if (($encoded.Length % 4) -eq 1) { $candidates += $encoded.Substring(0, $encoded.Length - 1) }
-          if ($candidates.Count -eq 0) {
-            throw "Base64 length cannot be decoded safely (modulo 4 = $($encoded.Length % 4))."
-          }
+          print(f"Found {len(parts)} source parts; {len(encoded)} Base64 characters.")
 
-          Add-Type -AssemblyName System.IO.Compression
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $valid = $false
-          foreach ($candidate in $candidates) {
-            try {
-              $bytes = [Convert]::FromBase64String($candidate)
-              $zipPath = Join-Path $env:GITHUB_WORKSPACE "recovered-source.zip"
-              [System.IO.File]::WriteAllBytes($zipPath, $bytes)
-              $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
-              $entries = @($archive.Entries)
-              if ($entries.Count -eq 0) { $archive.Dispose(); throw "ZIP archive is empty." }
-              $archive.Dispose()
-              Expand-Archive -LiteralPath $zipPath -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "recovered") -Force
-              $valid = $true
-              Write-Host "ZIP validated. Entries: $($entries.Count)"
-              $entries | ForEach-Object { Write-Host ("FILE: " + $_.FullName + " (" + $_.Length + " bytes)") }
-              break
-            } catch {
-              Write-Host ("Candidate rejected: " + $_.Exception.Message)
-            }
-          }
-          if (-not $valid) {
-            throw "Could not reconstruct a valid ZIP from the uploaded base64 parts."
-          }
+          candidates = []
+          for trim in range(0, 5):
+              candidate = encoded[:-trim] if trim else encoded
+              if len(candidate) % 4 == 1:
+                  continue
+              try:
+                  raw = base64.b64decode(candidate + ("=" * ((-len(candidate)) % 4)), validate=True)
+                  if raw[:4] == b"PK\\x03\\x04":
+                      candidates.append((trim, raw))
+              except (binascii.Error, ValueError):
+                  pass
 
-      - name: Inspect recovered project without executing it
+          if not candidates:
+              raise SystemExit("Could not decode a candidate ZIP stream from the Base64 parts.")
+
+          # Prefer the candidate that yields the most verified complete local ZIP entries.
+          def salvage(raw, destination):
+              destination.mkdir(parents=True, exist_ok=True)
+              recovered = []
+              pos = 0
+              local_sig = b"PK\\x03\\x04"
+              while pos + 30 <= len(raw):
+                  if raw[pos:pos+4] != local_sig:
+                      next_pos = raw.find(local_sig, pos + 1)
+                      if next_pos < 0:
+                          break
+                      pos = next_pos
+
+                  try:
+                      (sig, version, flags, method, mtime, mdate, crc, comp_size,
+                       uncomp_size, name_len, extra_len) = struct.unpack_from("<IHHHHHIIIHH", raw, pos)
+                  except struct.error:
+                      break
+
+                  if sig != 0x04034B50 or method not in (0, 8) or name_len <= 0:
+                      pos += 1
+                      continue
+
+                  name_start = pos + 30
+                  data_start = name_start + name_len + extra_len
+                  data_end = data_start + comp_size
+                  if data_end > len(raw):
+                      print(f"Truncated entry data near byte {pos}; stopping salvage.")
+                      break
+
+                  name_bytes = raw[name_start:name_start+name_len]
+                  try:
+                      name = name_bytes.decode("utf-8")
+                  except UnicodeDecodeError:
+                      name = name_bytes.decode("cp437", errors="replace")
+
+                  compressed = raw[data_start:data_end]
+                  try:
+                      payload = compressed if method == 0 else zlib.decompress(compressed, -15)
+                  except zlib.error:
+                      print(f"Could not decompress {name}; continuing scan.")
+                      pos = raw.find(local_sig, pos + 4)
+                      if pos < 0:
+                          break
+                      continue
+
+                  if len(payload) != uncomp_size or (zlib.crc32(payload) & 0xffffffff) != crc:
+                      print(f"CRC/size mismatch for {name}; continuing scan.")
+                      pos = raw.find(local_sig, pos + 4)
+                      if pos < 0:
+                          break
+                      continue
+
+                  target = (destination / name).resolve()
+                  if destination.resolve() not in target.parents and target != destination.resolve():
+                      raise SystemExit(f"Unsafe archive path rejected: {name}")
+                  if name.endswith("/"):
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_bytes(payload)
+                  recovered.append({"name": name, "bytes": len(payload), "method": method})
+                  print(f"RECOVERED: {name} ({len(payload)} bytes)")
+                  pos = data_end
+                  if flags & 0x08:
+                      # Optional data descriptor (signature + CRC + sizes, or CRC + sizes).
+                      if raw[pos:pos+4] == b"PK\\x07\\x08":
+                          pos += 16
+                      else:
+                          pos += 12
+
+              return recovered
+
+          best = None
+          for trim, raw in candidates:
+              full_dir = Path("recovered-full")
+              if full_dir.exists():
+                  import shutil
+                  shutil.rmtree(full_dir)
+              full_dir.mkdir()
+              zip_path = Path("recovered-source.zip")
+              zip_path.write_bytes(raw)
+              try:
+                  with zipfile.ZipFile(zip_path) as zf:
+                      bad = zf.testzip()
+                      if bad:
+                          raise ValueError(f"ZIP CRC failure in {bad}")
+                      zf.extractall(full_dir)
+                      names = [{"name": i.filename, "bytes": i.file_size, "method": i.compress_type} for i in zf.infolist()]
+                      print(f"FULL ZIP VALID: {len(names)} entries; trimmed {trim} trailing characters.")
+                      best = (trim, raw, names, "full")
+                      break
+              except (zipfile.BadZipFile, OSError, ValueError) as exc:
+                  print(f"Full ZIP validation failed (trim={trim}): {exc}")
+
+              salvage_dir = Path("recovered-partial")
+              if salvage_dir.exists():
+                  import shutil
+                  shutil.rmtree(salvage_dir)
+              names = salvage(raw, salvage_dir)
+              score = len(names)
+              if best is None or (best[3] != "full" and score > len(best[2])):
+                  best = (trim, raw, names, "partial")
+
+          if best is None or not best[2]:
+              raise SystemExit("No complete files could be recovered from the source archive.")
+
+          trim, raw, names, mode = best
+          output = Path("recovered-project")
+          if output.exists():
+              import shutil
+              shutil.rmtree(output)
+          if mode == "full":
+              import shutil
+              shutil.copytree("recovered-full", output)
+          else:
+              import shutil
+              shutil.copytree("recovered-partial", output)
+
+          report = {
+              "mode": mode,
+              "base64_characters": len(encoded),
+              "trimmed_trailing_characters": trim,
+              "decoded_bytes": len(raw),
+              "recovered_files": names,
+              "project_has_package_json": any(Path(x["name"]).name == "package.json" for x in names),
+              "project_has_main_js": any(Path(x["name"]).name == "main.js" for x in names),
+              "project_has_preload_js": any(Path(x["name"]).name == "preload.js" for x in names),
+          }
+          Path("recovery-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+          print("RECOVERY REPORT:")
+          print(json.dumps(report, ensure_ascii=False, indent=2))
+          '@ | Set-Content -LiteralPath "recover_source.py" -Encoding utf8
+
+          python recover_source.py
+          if ($LASTEXITCODE -ne 0) { throw "Source recovery script failed with exit code $LASTEXITCODE" }
+
+      - name: Inspect recovered project manifest
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $root = Join-Path $env:GITHUB_WORKSPACE "recovered/JARVIS"
-          if (-not (Test-Path $root)) {
-            $dirs = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE "recovered") -Directory
-            if ($dirs.Count -eq 1) { $root = $dirs[0].FullName }
+          Write-Host "===== RECOVERY REPORT ====="
+          Get-Content -LiteralPath "recovery-report.json" -Raw
+          $package = Get-ChildItem -Path "recovered-project" -Filter "package.json" -Recurse | Select-Object -First 1
+          if ($package) {
+            Write-Host "===== PACKAGE.JSON ====="
+            Get-Content -LiteralPath $package.FullName -Raw
+          } else {
+            Write-Host "WARNING: package.json was not recovered."
           }
-          if (-not (Test-Path $root)) { throw "Could not locate recovered JARVIS project root." }
+          Write-Host "===== RECOVERED FILES ====="
+          Get-ChildItem -LiteralPath "recovered-project" -Recurse -File |
+            ForEach-Object { Write-Host ($_.FullName + " (" + $_.Length + " bytes)") }
 
-          Write-Host "PROJECT ROOT: $root"
-          $packagePath = Join-Path $root "package.json"
-          if (-not (Test-Path $packagePath)) { throw "package.json is missing." }
-          Write-Host "===== package.json ====="
-          Get-Content -LiteralPath $packagePath -Raw
-          Write-Host "===== SOURCE FILE LIST ====="
-          Get-ChildItem -LiteralPath $root -Recurse -File |
-            ForEach-Object { Write-Host (($_.FullName.Substring($root.Length + 1)) + " (" + $_.Length + " bytes)") }
-          foreach ($name in @("main.js", "preload.js")) {
-            $path = Join-Path $root $name
-            if (Test-Path $path) {
-              Write-Host "===== $name ====="
-              Get-Content -LiteralPath $path -Raw
-            }
-          }
-
-      - name: Upload recovered source for verification
+      - name: Upload recovered source and report
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-Recovered-Source-1.2.1
           path: |
-            recovered/**
+            recovered-project/**
             recovered-source.zip
+            recovery-report.json
           if-no-files-found: error
           retention-days: 7
