@@ -248,6 +248,8 @@ def speech_worker(tts_model_path: Path) -> None:
                 "type": "tts_error",
                 "message": "Не удалось синтезировать автономный голос: " + str(exc)[:450],
             })
+            # Keep microphone capture paused while the renderer uses its offline Windows fallback voice.
+            speech_resumed.wait(timeout=90)
         finally:
             speaking.clear()
             speech_resumed.clear()
