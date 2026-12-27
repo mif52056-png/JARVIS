@@ -152,6 +152,95 @@ main = replace_once(
     "installed application registry lookup",
 )
 
+
+# --- Improve bilingual recognition selection using Vosk word confidence, not text length alone.
+voice_agent_path = ROOT / "scripts" / "voice_agent.py"
+voice_agent = voice_agent_path.read_text(encoding="utf-8")
+voice_agent = replace_once(
+    voice_agent,
+    "        recognizer.SetWords(False)",
+    "        recognizer.SetWords(True)",
+    "Russian recognizer confidence output",
+)
+voice_agent = replace_once(
+    voice_agent,
+    "            english_recognizer.SetWords(False)",
+    "            english_recognizer.SetWords(True)",
+    "English recognizer confidence output",
+)
+old_candidates = """                candidates = []
+                if recognizer.AcceptWaveform(audio):
+                    candidates.append(json.loads(recognizer.Result()))
+                if english_recognizer is not None and english_recognizer.AcceptWaveform(audio):
+                    candidates.append(json.loads(english_recognizer.Result()))
+                if candidates:
+                    def script_score(item):
+                        value = str(item.get("text", "")).strip()
+                        latin = len(re.findall(r"[a-z]", value, flags=re.I))
+                        cyrillic = len(re.findall(r"[а-яё]", value, flags=re.I))
+                        return (max(latin, cyrillic), len(value))
+                    best = max(candidates, key=script_score)
+                    recognized = str(best.get("text", "")).strip()
+                    if recognized:
+                        emit({"type": "recognized", "text": recognized})
+"""
+new_candidates = """                candidates = []
+                if recognizer.AcceptWaveform(audio):
+                    candidates.append(("ru", json.loads(recognizer.Result())))
+                if english_recognizer is not None and english_recognizer.AcceptWaveform(audio):
+                    candidates.append(("en", json.loads(english_recognizer.Result())))
+                if candidates:
+                    def script_score(candidate):
+                        language, item = candidate
+                        value = str(item.get("text", "")).strip()
+                        latin = len(re.findall(r"[a-z]", value, flags=re.I))
+                        cyrillic = len(re.findall(r"[а-яё]", value, flags=re.I))
+                        letters = max(1, latin + cyrillic)
+                        expected_ratio = (cyrillic if language == "ru" else latin) / letters
+                        word_results = item.get("result") or []
+                        confidences = [
+                            float(word.get("conf", 0.0))
+                            for word in word_results
+                            if isinstance(word, dict) and isinstance(word.get("conf"), (int, float))
+                        ]
+                        average_confidence = sum(confidences) / len(confidences) if confidences else 0.45
+                        combined = (average_confidence * 0.72) + (expected_ratio * 0.28)
+                        return (combined, min(len(value), 200))
+                    best_language, best = max(candidates, key=script_score)
+                    recognized = str(best.get("text", "")).strip()
+                    if recognized:
+                        emit({"type": "recognized", "text": recognized, "language": best_language})
+"""
+voice_agent = replace_once(voice_agent, old_candidates, new_candidates, "bilingual recognition confidence routing")
+voice_agent_path.write_text(voice_agent, encoding="utf-8")
+
+# Resolve standard folders even when the user does not explicitly say "папка".
+common_folders = (
+    "  const commonFolderMatch = clean.match(/^(?:открой|открыть|покажи|open)\\\\s+(?:папку\\\\s+)?(рабочий\\\\s+стол|загрузки|документы|фото\\\\s+и\\\\s+видео|фото|картинки|изображения|видео|музыка|downloads|documents|desktop|pictures|videos|music)$/iu);\\n"
+    "  if (commonFolderMatch) {\\n"
+    "    const folderName = cleanWindowsTarget(commonFolderMatch[1]);\\n"
+    "    const folderResult = await runWindowsAppAction('open', 'folder:' + folderName);\\n"
+    "    if (folderResult.ok) { recordActivity('Открыта папка: ' + folderName, 'success'); return { handled: true, text: 'Открываю папку «' + folderName + '».' }; }\\n"
+    "    return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };\\n"
+    "  }\\n"
+)
+open_match = "  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\\\s+(.+)$/iu);"
+main = replace_once(main, open_match, common_folders + open_match, "standard folder shortcuts")
+
+# English aliases for standard Windows folders.
+main = replace_once(
+    main,
+    "    'музыка' = [Environment]::GetFolderPath('MyMusic')\n",
+    "    'музыка' = [Environment]::GetFolderPath('MyMusic')\n"
+    "    'desktop' = [Environment]::GetFolderPath('Desktop')\n"
+    "    'downloads' = (Join-Path $HOME 'Downloads')\n"
+    "    'documents' = [Environment]::GetFolderPath('MyDocuments')\n"
+    "    'pictures' = [Environment]::GetFolderPath('MyPictures')\n"
+    "    'videos' = [Environment]::GetFolderPath('MyVideos')\n"
+    "    'music' = [Environment]::GetFolderPath('MyMusic')\n",
+    "English folder aliases",
+)
+
 # --- Add Azure MAI Voice 2.1 Flash with encrypted local key storage and Piper fallback.
 speech_code = r'''
 function getMicrosoftSpeechKey() {
