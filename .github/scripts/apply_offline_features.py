@@ -29,11 +29,11 @@ if old not in main:
 main = main.replace(old, new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.4.0"
+package["version"] = "1.5.0"
 main_path.write_text(main, encoding="utf-8")
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 assert "Интернет-поиск без API" in main
 assert "if (!getApiKey())" in main
-assert package["version"] == "1.4.0"
-print("Applied JARVIS 1.4.0 no-API internet-search fallback.")
+assert package["version"] == "1.5.0"
+print("Applied JARVIS 1.5.0 no-API internet-search fallback.")
