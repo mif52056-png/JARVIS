@@ -553,6 +553,13 @@ def main() -> int:
                 "Проверьте свободную память и целостность установки."
             ) from exc
 
+        english_model = None
+        if vosk_en_path is not None:
+            try:
+                english_model = Model(str(vosk_en_path))
+            except Exception as exc:
+                raise RuntimeError("Не удалось загрузить английскую модель Vosk: " + str(exc)[:300]) from exc
+
         # Load and generate one short sample in CI to ensure the bundled local voice is usable.
         if args.self_test:
             voice = PiperVoice.load(str(piper_path), use_cuda=False)
@@ -562,19 +569,13 @@ def main() -> int:
                 "voskModel": str(vosk_path),
                 "piperModel": str(piper_path),
                 "sampleBytes": len(sample),
+                "englishModel": str(vosk_en_path) if vosk_en_path else None,
                 "availableMemoryMb": memory,
             })
             return 0
 
         devices = enumerate_input_devices()
         device, sample_rate = choose_input_device(devices, args.device_key)
-
-        english_model = None
-        if vosk_en_path is not None:
-            try:
-                english_model = Model(str(vosk_en_path))
-            except Exception as exc:
-                emit({"type": "warning", "message": "Английская модель не загрузилась; остаётся русское распознавание: " + str(exc)[:250]})
 
         recognizer = KaldiRecognizer(model, sample_rate)
         recognizer.SetWords(False)
