@@ -1,4 +1,4 @@
-# Third-party notices — JARVIS 1.5.1
+# Third-party notices — JARVIS 1.5.2
 
 ## Vosk speech recognition engine
 - Package: vosk 0.3.45
@@ -21,11 +21,12 @@
 - Piper is packaged in the separate JarvisVoice.exe helper. Source of the helper is in scripts/voice_agent.py and its build workflow. The helper communicates with JARVIS using JSON messages over stdin/stdout.
 
 ## Russian Piper voice model
-- Model: ru_RU-denis-medium.onnx
-- Model license: MIT (rhasspy/piper-voices)
-- Source: https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/denis/medium
-- Used locally for offline Russian speech synthesis.
-- Voice pacing is configured for slow, calm, measured assistant-style speech. It is not an exact copy of the Fish Audio character preset.
+- Model: ru_RU-ruslan-medium.onnx
+- Model card dataset license: CC BY-NC-SA 4.0; this voice is for non-commercial use and the attribution/share-alike terms apply.
+- Source: https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/ruslan/medium
+- Dataset: https://ruslan-corpus.github.io/
+- Attribution: Russian Ruslan voice corpus, distributed via rhasspy/piper-voices; the model card identifies the Ruslan Corpus and rdh base model.
+- Used locally for offline Russian speech synthesis. No metallic post-processing, reverb, pitch shifting or playback-rate changes are applied.
 
 ## SoundDevice
 - Package: sounddevice 0.5.6

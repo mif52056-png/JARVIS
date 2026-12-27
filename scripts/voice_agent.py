@@ -7,6 +7,7 @@ import io
 import json
 import os
 import queue
+import re
 import shutil
 import sys
 import threading
@@ -25,14 +26,14 @@ speaking = threading.Event()
 speech_resumed = threading.Event()
 stdout_lock = threading.Lock()
 
-# Calm, measured delivery. This changes pacing, not the identity of the speaker.
+# Use the model's documented neutral inference settings. The previous custom
+# slow-down and extra pauses made Russian consonants sound drawn-out and blurred.
 PIPER_CONFIG = SynthesisConfig(
-    # Deliberate, measured pacing for a calm assistant-style delivery.
-    length_scale=1.16,
-    noise_scale=0.44,
-    noise_w_scale=0.32,
-    volume=0.96,
-    sentence_silence=0.32,
+    length_scale=1.0,
+    noise_scale=0.5,
+    noise_w_scale=0.333,
+    volume=1.0,
+    sentence_silence=0.16,
 )
 
 
@@ -188,7 +189,7 @@ def get_ascii_model_cache() -> Path:
 def prepare_model_paths(vosk_source: Path, piper_source: Path) -> tuple[Path, Path]:
     cache = get_ascii_model_cache()
     vosk_destination = cache / "vosk-model-small-ru-0.22"
-    piper_destination = cache / "ru_RU-denis-medium.onnx"
+    piper_destination = cache / "ru_RU-ruslan-medium.onnx"
 
     vosk_path = copy_model_if_needed(vosk_source, vosk_destination, valid_vosk_model)
     piper_path = copy_model_if_needed(piper_source, piper_destination, valid_piper_model)
@@ -292,10 +293,84 @@ def audio_callback(indata, frames, time_info, status) -> None:
             pass
 
 
+def split_speech_text(text: str, max_chars: int = 220) -> list[str]:
+    """Keep normal sentences together, but avoid very long paragraphs as one utterance."""
+    normalized = re.sub(r"\s+", " ", str(text or "")).strip()
+    if not normalized:
+        return []
+
+    sentences = re.split(r"(?<=[.!?…])\s+", normalized)
+    chunks: list[str] = []
+    for sentence in sentences:
+        sentence = sentence.strip()
+        if not sentence:
+            continue
+        if len(sentence) <= max_chars:
+            chunks.append(sentence)
+            continue
+
+        pieces = re.split(r"(?<=[,;:—])\s+", sentence)
+        current = ""
+        for piece in pieces:
+            piece = piece.strip()
+            if not piece:
+                continue
+            if len(piece) > max_chars:
+                for word in piece.split():
+                    candidate = (current + " " + word).strip()
+                    if current and len(candidate) > max_chars:
+                        chunks.append(current)
+                        current = word
+                    else:
+                        current = candidate
+                continue
+            candidate = (current + " " + piece).strip()
+            if current and len(candidate) > max_chars:
+                chunks.append(current)
+                current = piece
+            else:
+                current = candidate
+        if current:
+            chunks.append(current)
+
+    return chunks
+
+
 def synthesize_wav(voice: PiperVoice, text: str) -> bytes:
+    """Synthesize sentence-sized parts and join PCM without pitch/time distortion."""
+    parts = split_speech_text(str(text or "")[:1800])
+    if not parts:
+        raise RuntimeError("Текст для озвучивания пустой.")
+
+    pcm_parts: list[bytes] = []
+    reference_params = None
+    reference_signature = None
+    for part in parts:
+        target = io.BytesIO()
+        with wave.open(target, "wb") as wav_file:
+            voice.synthesize_wav(part, wav_file, syn_config=PIPER_CONFIG)
+        target.seek(0)
+        with wave.open(target, "rb") as wav_file:
+            params = wav_file.getparams()
+            frames = wav_file.readframes(wav_file.getnframes())
+
+        signature = (params.nchannels, params.sampwidth, params.framerate, params.comptype)
+        if reference_params is None:
+            reference_params = params
+            reference_signature = signature
+        elif signature != reference_signature:
+            raise RuntimeError("Piper вернул несовместимые аудиоформаты для частей ответа.")
+        if not frames:
+            raise RuntimeError("Piper вернул пустую аудиочасть.")
+        pcm_parts.append(frames)
+        if len(parts) > 1:
+            silence_frames = max(1, int(params.framerate * 0.12))
+            pcm_parts.append(b"\x00" * silence_frames * params.nchannels * params.sampwidth)
+
     target = io.BytesIO()
-    with wave.open(target, "wb") as wav_file:
-        voice.synthesize_wav(text[:1800], wav_file, syn_config=PIPER_CONFIG)
+    with wave.open(target, "wb") as output:
+        output.setparams(reference_params)
+        output.writeframes(b"".join(pcm_parts))
     audio = target.getvalue()
     if len(audio) < 1000:
         raise RuntimeError("Офлайн-движок Piper вернул пустое аудио.")
@@ -387,7 +462,7 @@ def main() -> int:
         cache = get_ascii_model_cache()
         piper_path = copy_model_if_needed(
             piper_source,
-            cache / "ru_RU-denis-medium.onnx",
+            cache / "ru_RU-ruslan-medium.onnx",
             valid_piper_model,
         )
 
@@ -403,7 +478,7 @@ def main() -> int:
                 "type": "ready",
                 "state": "speaking-ready",
                 "message": "Автономный голос Piper готов. Микрофон для озвучивания не требуется.",
-                "voice": "Piper ru_RU-denis-medium",
+                "voice": "Piper ru_RU-ruslan-medium",
                 "offline": True,
                 "microphoneAvailable": False,
             })
@@ -452,7 +527,7 @@ def main() -> int:
         # Load and generate one short sample in CI to ensure the bundled local voice is usable.
         if args.self_test:
             voice = PiperVoice.load(str(piper_path), use_cuda=False)
-            sample = synthesize_wav(voice, "Система готова к работе, сэр.")
+            sample = synthesize_wav(voice, "Система готова к работе. Я слышу вас отчётливо. Все основные модули активны.")
             emit({
                 "type": "self_test_ok",
                 "voskModel": str(vosk_path),
@@ -490,7 +565,7 @@ def main() -> int:
                 "device": device["name"],
                 "deviceKey": device["key"],
                 "hostApi": device["hostApi"],
-                "voice": "Piper ru_RU-denis-medium",
+                "voice": "Piper ru_RU-ruslan-medium",
                 "offline": True,
                 "availableMemoryMb": memory,
             })

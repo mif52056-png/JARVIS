@@ -125,7 +125,8 @@
       working: 'ВЫПОЛНЯЮ КОМАНДУ',
       speaking: 'ОТВЕЧАЮ',
       disabled: 'ГОЛОС ВЫКЛЮЧЕН',
-      error: 'МИКРОФОН НЕДОСТУПЕН'
+      error: 'МИКРОФОН НЕДОСТУПЕН',
+      'speaking-ready': 'ГОЛОС ГОТОВ · МИКРОФОН НЕ ТРЕБУЕТСЯ'
     };
     return labels[status] || labels.starting;
   }
@@ -153,7 +154,9 @@
     if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
     state.voiceAudio = null;
     state.pendingSpeechText = '';
-    setVoiceStatus('listening', voiceStatusLabel('listening'));
+    const settings = state.data && state.data.settings ? state.data.settings : {};
+    const microphoneActive = settings.alwaysListening !== false && settings.voiceConsent === true;
+    setVoiceStatus(microphoneActive ? 'listening' : 'speaking-ready', voiceStatusLabel(microphoneActive ? 'listening' : 'speaking-ready'));
   }
   function playNeuralAudio(event) {
     if (!event || !event.data) return;
@@ -162,8 +165,6 @@
     }
     const audio = new Audio('data:' + (event.mime || 'audio/mpeg') + ';base64,' + event.data);
     state.voiceAudio = audio;
-    // Slightly slower playback with pitch preservation disabled gives a lower, calmer tone.
-    try { audio.preservesPitch = false; audio.playbackRate = 0.96; } catch (_) {}
     audio.onended = finishSpeechPlayback;
     audio.onerror = () => {
       state.voiceAudio = null;
@@ -379,7 +380,15 @@
       if (state.voiceState === 'working') setVoiceStatus('listening', voiceStatusLabel('listening'));
       if (result.error) toast('Запрос обработан с ошибкой. Проверьте настройки ИИ.', true);
     } catch (error) {
-      toast(error.message || 'Не удалось отправить сообщение.', true);
+      const detail = String(error && error.message ? error.message : 'Не удалось связаться с ИИ-провайдером.');
+      const visibleError = 'Не удалось получить ответ: ' + detail;
+      if (state.data) {
+        const messages = Array.isArray(state.data.messages) ? state.data.messages : [];
+        state.data.messages = messages.concat([{ role: 'assistant', content: visibleError, at: new Date().toISOString() }]);
+        render();
+        if (state.data.settings && state.data.settings.voiceOutput) speak(visibleError);
+      }
+      toast(detail, true);
     } finally {
       state.busy = false;
       const input2 = $('#chat-input');

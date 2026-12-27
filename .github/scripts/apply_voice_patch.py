@@ -65,7 +65,7 @@ function getVoiceRuntimePaths() {
   return {
     executable: path.join(root, 'bin', 'JarvisVoice', 'JarvisVoice.exe'),
     model: path.join(root, 'model', 'vosk-model-small-ru-0.22'),
-    ttsModel: path.join(root, 'model', 'tts', 'ru_RU-denis-medium.onnx')
+    ttsModel: path.join(root, 'model', 'tts', 'ru_RU-ruslan-medium.onnx')
   };
 }
 
@@ -313,9 +313,9 @@ ipcMain.handle('voice:open-settings', (event) => {
 });
 ipcMain.handle('voice:stop', (event) => {
   assertTrusted(event);
+  // Stop microphone recognition only. Speech output is independent from mic listening.
   stopVoiceAgent();
-  stopVoiceTts();
-  emitVoiceEvent({ type: 'status', state: 'disabled', message: 'Голосовой режим выключен.' });
+  emitVoiceEvent({ type: 'status', state: 'disabled', message: 'Голосовое управление выключено. Озвучивание ответов остаётся доступным.' });
   return true;
 });
 ipcMain.handle('voice:speak', (event, rawText) => {
@@ -342,7 +342,7 @@ main = replace_once(
 main = replace_once(
     main,
     "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';",
-    "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';\n  if (store.settings.alwaysListening && store.settings.voiceConsent === true) {\n    if (voiceAgentProcess) stopVoiceAgent(); else startVoiceAgent();\n  } else {\n    stopVoiceAgent();\n  }",
+    "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';\n  if (store.settings.alwaysListening && store.settings.voiceConsent === true) {\n    if (voiceAgentProcess) stopVoiceAgent(); else startVoiceAgent();\n  } else {\n    stopVoiceAgent();\n  }\n  if (store.settings.voiceOutput) startVoiceTts(); else stopVoiceTts();",
     "apply voice preference immediately",
 )
 main = replace_once(
@@ -372,7 +372,7 @@ preload = replace_once(
 
 # Keep all user data and the original files. Only upgrade the application manifest.
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.1"
+package["version"] = "1.5.2"
 build = package.setdefault("build", {})
 resources = build.setdefault("extraResources", [])
 voice_resource = {
@@ -393,4 +393,4 @@ assert "voice:event" in main
 assert "alwaysListening" in main
 assert "onVoiceEvent" in preload
 assert any(x.get("to") == "voice" for x in resources)
-print("Applied JARVIS 1.5.1: dedicated microphone consent IPC and safe empty microphone selection.")
+print("Applied JARVIS 1.5.2: dedicated microphone consent IPC and safe empty microphone selection.")

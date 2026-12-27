@@ -1,4 +1,4 @@
-# JARVIS Desktop 1.5.1
+# JARVIS Desktop 1.5.2
 
 Русскоязычный настольный ассистент для Windows на Electron.
 
@@ -9,7 +9,7 @@
 - Постоянное прослушивание микрофона, пока приложение открыто и настройка включена.
 - Активация фразой «Джарвис, ...» без нажатия кнопки.
 - Офлайн-распознавание русской речи через Vosk.
-- Офлайн-синтез русского мужского голоса через Piper TTS, модель ru_RU-denis-medium.
+- Офлайн-синтез русского мужского голоса через Piper TTS, модель ru_RU-ruslan-medium. Используются нейтральные параметры модели без искусственного замедления и изменения высоты звука.
 - Микрофон, распознанный текст и ответы не отправляются в облачный TTS-сервис.
 - Голосовой процесс работает отдельно от Electron и обменивается с ним JSON-сообщениями по stdin/stdout.
 - Локальная история диалога, заметки и задачи.
@@ -73,5 +73,5 @@ Windows installer workflow восстанавливает исходные Elect
 Информация о включённых библиотеках, моделях и лицензиях: THIRD_PARTY_NOTICES.md.
 
 
-### JARVIS 1.5.1 hotfix
+### JARVIS 1.5.2 hotfix
 Microphone permission is now saved through its own IPC command rather than the general text-settings form. An empty microphone selection is valid and means “use the Windows default device”.

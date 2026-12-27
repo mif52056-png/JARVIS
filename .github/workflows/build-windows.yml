@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.5.1") { throw "Expected JARVIS 1.5.1 package, got $($package.version)." }
+          if ($package.version -ne "1.5.2") { throw "Expected JARVIS 1.5.2 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -79,24 +79,28 @@ jobs:
             throw "Russian Vosk model was not extracted correctly."
           }
           New-Item -ItemType Directory -Force -Path "voice_runtime/model/tts" | Out-Null
-          $ttsModel = "voice_runtime/model/tts/ru_RU-denis-medium.onnx"
+          $ttsModel = "voice_runtime/model/tts/ru_RU-ruslan-medium.onnx"
           $ttsConfig = "$ttsModel.json"
-          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" -OutFile $ttsModel
-          $ttsSha = (Get-FileHash -LiteralPath $ttsModel -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($ttsSha -ne "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841") {
-            throw "Piper Russian male voice checksum did not match the published model."
+          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" -OutFile $ttsModel
+          $ttsSha = (Get-FileHash -LiteralPath $ttsModel -Algorithm MD5).Hash.ToLowerInvariant()
+          if ($ttsSha -ne "731eb188e63b4c57320e38047ba2d850") {
+            throw "Piper Ruslan model checksum did not match the published voices catalog."
           }
-          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json" -OutFile $ttsConfig
+          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx.json" -OutFile $ttsConfig
           $ttsSettings = Get-Content -LiteralPath $ttsConfig -Raw | ConvertFrom-Json -AsHashtable
           if ($ttsSettings["language"]["code"] -ne "ru_RU" -or $ttsSettings["audio"]["sample_rate"] -ne 22050) {
-            throw "Piper voice metadata is invalid or does not describe Russian speech."
+            throw "Piper Ruslan metadata is invalid or does not describe Russian speech."
+          }
+          $inference = $ttsSettings["inference"]
+          if ([double]$inference["length_scale"] -ne 1.0 -or [double]$inference["noise_scale"] -ne 0.5 -or [double]$inference["noise_w"] -ne 0.333) {
+            throw "Unexpected Ruslan model inference defaults; do not ship a voice with altered pacing."
           }
           python -m PyInstaller --noconfirm --clean --onedir --name JarvisVoice --distpath voice_runtime/bin --workpath voice_runtime/build --specpath voice_runtime/build --collect-all vosk --collect-all sounddevice --collect-all piper_tts --collect-all onnxruntime --collect-all pathvalidate --collect-all numpy --hidden-import=sounddevice --hidden-import=vosk --hidden-import=piper_tts --hidden-import=onnxruntime scripts/voice_agent.py
           if ($LASTEXITCODE -ne 0) { throw "Voice runtime packaging failed." }
           if (-not (Test-Path "voice_runtime/bin/JarvisVoice/JarvisVoice.exe")) {
             throw "Bundled JARVIS voice executable is missing."
           }
-          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --tts-model "voice_runtime/model/tts/ru_RU-denis-medium.onnx" --self-test
+          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --tts-model "voice_runtime/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The bundled voice runtime self-test failed." }
 
       - name: Generate Windows application icon
@@ -138,17 +142,17 @@ jobs:
           $required = @(
             "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe",
             "$voiceRoot/model/vosk-model-small-ru-0.22/am/final.mdl",
-            "$voiceRoot/model/tts/ru_RU-denis-medium.onnx",
-            "$voiceRoot/model/tts/ru_RU-denis-medium.onnx.json"
+            "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx",
+            "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx.json"
           )
           foreach ($item in $required) {
             if (-not (Test-Path -LiteralPath $item)) { throw "Missing packaged voice resource: $item" }
           }
-          & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-denis-medium.onnx" --self-test
+          & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.1-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.1-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.2-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.2-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
