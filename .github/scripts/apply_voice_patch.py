@@ -25,7 +25,7 @@ main = replace_once(
 main = replace_once(
     main,
     "let store;",
-    "let store;\nlet voiceAgentProcess;\nlet voiceAgentRestartTimer;\nlet voiceAgentRestartAttempts = 0;\nlet voiceAgentStopping = false;\nlet voiceAgentReportedError = false;\nlet appIsQuitting = false;",
+    "let store;\nlet voiceTtsProcess;\nlet voiceTtsReady = false;\nlet voiceTtsPending = [];\nlet voiceAgentProcess;\nlet voiceAgentRestartTimer;\nlet voiceAgentRestartAttempts = 0;\nlet voiceAgentStopping = false;\nlet voiceAgentReportedError = false;\nlet appIsQuitting = false;",
     "voice runtime state",
 )
 main = replace_once(
