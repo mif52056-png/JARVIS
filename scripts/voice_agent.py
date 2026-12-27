@@ -370,25 +370,55 @@ def command_reader() -> None:
 def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser()
-    parser.add_argument("--model", required=True, help="Russian Vosk model directory")
+    parser.add_argument("--model", default="", help="Russian Vosk model directory")
     parser.add_argument("--tts-model", required=True, help="Piper ONNX voice model")
     parser.add_argument("--device-key", default="", help="Selected Windows microphone key")
     parser.add_argument("--self-test", action="store_true", help="Load both offline speech models and synthesize a sample")
+    parser.add_argument("--tts-only", action="store_true", help="Run offline Piper speech output without requiring microphone or Vosk")
     args = parser.parse_args()
 
     vosk_source = Path(args.model)
     piper_source = Path(args.tts_model)
     try:
+        if not valid_piper_model(piper_source):
+            raise RuntimeError("Не найдена или повреждена автономная модель мужского голоса Piper.")
+
+        emit({"type": "status", "message": "Проверяю и подготавливаю локальную модель голоса Piper..."})
+        cache = get_ascii_model_cache()
+        piper_path = copy_model_if_needed(
+            piper_source,
+            cache / "ru_RU-denis-medium.onnx",
+            valid_piper_model,
+        )
+
+        # Speech output is a separate service: it must work even when microphone
+        # permission is denied, no input device exists, or Vosk cannot allocate RAM.
+        if args.tts_only:
+            running.set()
+            reader = threading.Thread(target=command_reader, daemon=True)
+            reader.start()
+            tts = threading.Thread(target=speech_worker, args=(piper_path,), daemon=True)
+            tts.start()
+            emit({
+                "type": "ready",
+                "state": "speaking-ready",
+                "message": "Автономный голос Piper готов. Микрофон для озвучивания не требуется.",
+                "voice": "Piper ru_RU-denis-medium",
+                "offline": True,
+                "microphoneAvailable": False,
+            })
+            while running.is_set():
+                time.sleep(0.2)
+            speech_resumed.set()
+            speech_queue.put(None)
+            return 0
+
         if not valid_vosk_model(vosk_source):
             raise RuntimeError(
                 "В каталоге распознавания отсутствуют обязательные файлы модели: "
                 "am/final.mdl, conf/model.conf, graph/HCLr.fst или graph/Gr.fst."
             )
-        if not valid_piper_model(piper_source):
-            raise RuntimeError("Не найдена или повреждена автономная модель мужского голоса Piper.")
-
-        emit({"type": "status", "message": "Проверяю и подготавливаю локальные голосовые модели..."})
-        vosk_path, piper_path = prepare_model_paths(vosk_source, piper_source)
+        vosk_path, _ = prepare_model_paths(vosk_source, piper_source)
         memory = available_memory_mb()
 
         # No arbitrary 768 MB cutoff. Try the small Vosk model and report its real allocation error.
