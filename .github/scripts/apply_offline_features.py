@@ -339,5 +339,10 @@ package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n"
 
 assert "Интернет-поиск без API" in main
 assert "if (!getApiKey())" in main
+assert "async function handleWindowsAppCommand" in main
+assert "CloseMainWindow()" in main
+assert "Get-StartApps" in main
+assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
+assert "Открыл результаты поиска в браузере: " in main
 assert package["version"] == "1.5.3"
 print("Applied JARVIS 1.5.3 Windows app controls and no-key search fallback.")

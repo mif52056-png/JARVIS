@@ -1,4 +1,4 @@
-# Third-party notices — JARVIS 1.5.2
+# Third-party notices — JARVIS 1.5.3
 
 ## Vosk speech recognition engine
 - Package: vosk 0.3.45

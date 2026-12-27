@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.5.2") { throw "Expected JARVIS 1.5.2 package, got $($package.version)." }
+          if ($package.version -ne "1.5.3") { throw "Expected JARVIS 1.5.3 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -133,6 +133,18 @@ jobs:
           npm run check
           if ($LASTEXITCODE -ne 0) { throw "JavaScript checks failed." }
 
+      - name: Validate Windows app-command PowerShell
+        shell: pwsh
+        run: |
+          $main = Get-Content -LiteralPath "main.js" -Raw
+          $match = [regex]::Match($main, 'const WINDOWS_APP_ACTION_SCRIPT = String\.raw`([\s\S]*?)`;')
+          if (-not $match.Success) { throw "Windows app-action script was not embedded in main.js." }
+          $tokens = $null
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($match.Groups[1].Value, [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; throw "Windows app-action PowerShell syntax check failed." }
+          Write-Host "Windows app-action PowerShell parsed successfully."
+
       - name: Build Windows x64 installer
         shell: pwsh
         run: |
@@ -155,8 +167,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.2-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.2-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.3-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.3-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer

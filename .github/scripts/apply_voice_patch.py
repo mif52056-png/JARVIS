@@ -372,7 +372,7 @@ preload = replace_once(
 
 # Keep all user data and the original files. Only upgrade the application manifest.
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.2"
+package["version"] = "1.5.3"
 build = package.setdefault("build", {})
 resources = build.setdefault("extraResources", [])
 voice_resource = {
@@ -393,4 +393,4 @@ assert "voice:event" in main
 assert "alwaysListening" in main
 assert "onVoiceEvent" in preload
 assert any(x.get("to") == "voice" for x in resources)
-print("Applied JARVIS 1.5.2: dedicated microphone consent IPC and safe empty microphone selection.")
+print("Applied JARVIS 1.5.3: dedicated microphone consent IPC and safe empty microphone selection.")

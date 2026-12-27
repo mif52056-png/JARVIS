@@ -37,6 +37,28 @@ PIPER_CONFIG = SynthesisConfig(
 )
 
 
+def speech_config_for_utterance(text: str) -> SynthesisConfig:
+    """Add modest sentence-specific intonation without pitch-shifting the voice."""
+    value = str(text or "").strip()
+    if value.endswith("!"):
+        return SynthesisConfig(
+            length_scale=0.98,
+            noise_scale=0.62,
+            noise_w_scale=0.48,
+            volume=1.0,
+            sentence_silence=0.14,
+        )
+    if value.endswith("?"):
+        return SynthesisConfig(
+            length_scale=1.0,
+            noise_scale=0.56,
+            noise_w_scale=0.42,
+            volume=1.0,
+            sentence_silence=0.18,
+        )
+    return PIPER_CONFIG
+
+
 def configure_stdio() -> None:
     # Node/Electron exchanges UTF-8 JSON with this process on Windows.
     for stream in (sys.stdin, sys.stdout):
@@ -348,7 +370,7 @@ def synthesize_wav(voice: PiperVoice, text: str) -> bytes:
     for part in parts:
         target = io.BytesIO()
         with wave.open(target, "wb") as wav_file:
-            voice.synthesize_wav(part, wav_file, syn_config=PIPER_CONFIG)
+            voice.synthesize_wav(part, wav_file, syn_config=speech_config_for_utterance(part))
         target.seek(0)
         with wave.open(target, "rb") as wav_file:
             params = wav_file.getparams()
