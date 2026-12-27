@@ -54,7 +54,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           python -m pip install --upgrade pip
-          python -m pip install vosk==0.3.45 sounddevice==0.5.6 edge-tts==7.4.3 pyinstaller==6.22.3
+          python -m pip install vosk==0.3.45 sounddevice==0.5.6 piper-tts==1.9.2 pyinstaller==6.22.3
           New-Item -ItemType Directory -Force -Path "voice_runtime/model" | Out-Null
           $modelZip = Join-Path $env:RUNNER_TEMP "vosk-model-small-ru-0.22.zip"
           Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" -OutFile $modelZip
@@ -66,12 +66,25 @@ jobs:
           if (-not (Test-Path "voice_runtime/model/vosk-model-small-ru-0.22/am/final.mdl")) {
             throw "Russian Vosk model was not extracted correctly."
           }
-          python -m PyInstaller --noconfirm --clean --onedir --name JarvisVoice --distpath voice_runtime/bin --workpath voice_runtime/build --specpath voice_runtime/build --collect-all vosk --collect-all sounddevice --collect-all edge_tts --collect-all aiohttp --collect-all certifi --collect-all yarl --collect-all multidict --collect-all cffi --hidden-import=sounddevice --hidden-import=vosk --hidden-import=edge_tts scripts/voice_agent.py
+          New-Item -ItemType Directory -Force -Path "voice_runtime/model/tts" | Out-Null
+          $ttsModel = "voice_runtime/model/tts/ru_RU-denis-medium.onnx"
+          $ttsConfig = "$ttsModel.json"
+          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx" -OutFile $ttsModel
+          $ttsSha = (Get-FileHash -LiteralPath $ttsModel -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($ttsSha -ne "879bc365cb14d1380e3f5ed6044162ccf54c99f6161871569b7f830aec3ce841") {
+            throw "Piper Russian male voice checksum did not match the published model."
+          }
+          Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json" -OutFile $ttsConfig
+          $ttsSettings = Get-Content -LiteralPath $ttsConfig -Raw | ConvertFrom-Json
+          if ($ttsSettings.language.code -ne "ru_RU" -or $ttsSettings.audio.sample_rate -ne 22050) {
+            throw "Piper voice metadata is invalid or does not describe Russian speech."
+          }
+          python -m PyInstaller --noconfirm --clean --onedir --name JarvisVoice --distpath voice_runtime/bin --workpath voice_runtime/build --specpath voice_runtime/build --collect-all vosk --collect-all sounddevice --collect-all piper_tts --collect-all onnxruntime --collect-all pathvalidate --collect-all numpy --hidden-import=sounddevice --hidden-import=vosk --hidden-import=piper_tts --hidden-import=onnxruntime scripts/voice_agent.py
           if ($LASTEXITCODE -ne 0) { throw "Voice runtime packaging failed." }
           if (-not (Test-Path "voice_runtime/bin/JarvisVoice/JarvisVoice.exe")) {
             throw "Bundled JARVIS voice executable is missing."
           }
-          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --self-test
+          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --tts-model "voice_runtime/model/tts/ru_RU-denis-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The bundled voice runtime self-test failed." }
 
       - name: Generate Windows application icon
