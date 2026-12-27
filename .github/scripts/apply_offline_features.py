@@ -13,6 +13,21 @@ main_path = ROOT / "main.js"
 package_path = ROOT / "package.json"
 main = main_path.read_text(encoding="utf-8")
 
+# Let explicit Windows app/window commands run before legacy search fallbacks.
+built_in_marker = "async function handleBuiltInCommand(text) {"
+if built_in_marker not in main:
+    raise SystemExit("Не найден обработчик встроенных команд Windows.")
+main = main.replace(
+    built_in_marker,
+    windows_command_code + "\n" + built_in_marker,
+    1,
+)
+command_hook = "async function handleBuiltInCommand(text) {\\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook_new = "async function handleBuiltInCommand(text) {\\n  const windowsCommand = await handleWindowsAppCommand(text);\\n  if (windowsCommand.handled) return windowsCommand;\\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+if command_hook not in main:
+    raise SystemExit("Не найдено место для подключения команд открытия/закрытия приложений.")
+main = main.replace(command_hook, command_hook_new, 1)
+
 old = """    const builtIn = await handleBuiltInCommand(text);
     const answer = builtIn.handled ? builtIn.text : await askModel();"""
 new = """    const builtIn = await handleBuiltInCommand(text);
@@ -20,13 +35,12 @@ new = """    const builtIn = await handleBuiltInCommand(text);
     if (builtIn.handled) {
       answer = builtIn.text;
     } else if (!getApiKey()) {
-      // When there is no AI key, open a browser search instead of returning an API error.
+      // Search stays local/browser-based without repeating API-key notices on every query.
       const query = text.replace(/^(?:эй\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\s]+/i, '').trim();
       const searchText = query || text;
       await openUrl('https://www.google.com/search?q=' + encodeURIComponent(searchText));
       recordActivity('Интернет-поиск без API: ' + searchText, 'success');
-      answer = 'Открыл результаты поиска в браузере: ' + searchText +
-        '. Для свободного диалога с нейросетью подключите API-ключ. Локальные команды и поиск работают без него.';
+      answer = 'Открыл результаты поиска в браузере: ' + searchText + '.';
     } else {
       answer = await askModel();
     }"""
@@ -34,12 +48,296 @@ if old not in main:
     raise SystemExit("Не найден точный участок askModel в main.js; сборка остановлена.")
 main = main.replace(old, new, 1)
 
+windows_command_code = r'''
+const WINDOWS_APP_ACTION_SCRIPT = String.raw\`
+$ErrorActionPreference = 'Stop'
+$q = [Environment]::GetEnvironmentVariable('JARVIS_APP_QUERY')
+$operation = [Environment]::GetEnvironmentVariable('JARVIS_APP_ACTION')
+
+function Normalize-AppName([string]$value) {
+  if ([string]::IsNullOrWhiteSpace($value)) { return '' }
+  $normalized = $value.Normalize([Text.NormalizationForm]::FormKD).ToLowerInvariant()
+  $normalized = [regex]::Replace($normalized, '\\p{Mn}', '')
+  return [regex]::Replace($normalized, '[^a-z0-9а-яё]', '')
+}
+
+$n = Normalize-AppName $q
+$targets = @(
+  @{ Key='notepad'; Aliases=@('notepad','блокнот','notepadexe'); Processes=@('notepad'); Launch='notepad' },
+  @{ Key='discord'; Aliases=@('discord','дискорд'); Processes=@('Discord'); Launch='discord' },
+  @{ Key='calculator'; Aliases=@('calculator','калькулятор','calc'); Processes=@('Calculator','calc'); Launch='calculator' },
+  @{ Key='telegram'; Aliases=@('telegram','телеграм'); Processes=@('Telegram'); Launch='telegram' },
+  @{ Key='steam'; Aliases=@('steam','стим'); Processes=@('steam'); Launch='steam' },
+  @{ Key='chrome'; Aliases=@('chrome','хром','googlechrome','гуглхром'); Processes=@('chrome'); Launch='chrome' },
+  @{ Key='edge'; Aliases=@('edge','эдж','microsoftedge'); Processes=@('msedge'); Launch='edge' },
+  @{ Key='vscode'; Aliases=@('vscode','visualstudiocode','код'); Processes=@('Code'); Launch='vscode' },
+  @{ Key='word'; Aliases=@('word','ворд','microsoftword'); Processes=@('WINWORD'); Launch='word' },
+  @{ Key='excel'; Aliases=@('excel','эксель'); Processes=@('EXCEL'); Launch='excel' },
+  @{ Key='spotify'; Aliases=@('spotify','спотифай'); Processes=@('Spotify'); Launch='spotify' },
+  @{ Key='explorer'; Aliases=@('explorer','проводник'); Processes=@('explorer'); Launch='explorer' }
+)
+
+$target = $null
+foreach ($item in $targets) {
+  foreach ($alias in $item.Aliases) {
+    $aliasNorm = Normalize-AppName $alias
+    if ($n -eq $aliasNorm -or ($aliasNorm.Length -ge 4 -and $n.Contains($aliasNorm))) {
+      $target = $item
+      break
+    }
+  }
+  if ($target) { break }
+}
+
+if ($operation -eq 'close') {
+  if (-not $target -or $target.Key -eq 'explorer') {
+    $result = @{ ok=$false; code='unsupported_close'; message='Не могу безопасно закрыть это приложение по имени. Уточните его название.' }
+  } else {
+    $procs = @(Get-Process -Name $target.Processes -ErrorAction SilentlyContinue)
+    if ($procs.Count -eq 0) {
+      $result = @{ ok=$false; code='not_running'; message='Это приложение сейчас не запущено.' }
+    } else {
+      $requested = 0
+      $needsSave = 0
+      foreach ($p in $procs) {
+        try {
+          if ($p.MainWindowHandle -ne 0) {
+            if ($p.CloseMainWindow()) { $requested++ } else { $needsSave++ }
+          } elseif ($target.Key -eq 'discord') {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            $requested++
+          }
+        } catch { }
+      }
+      if ($requested -gt 0) {
+        $result = @{ ok=$true; code='close_sent'; message='Запрос на закрытие отправлен.' }
+      } elseif ($needsSave -gt 0) {
+        $result = @{ ok=$false; code='save_dialog'; message='Приложение не закрылось. Возможно, в нём есть несохранённые изменения.' }
+      } else {
+        $result = @{ ok=$false; code='no_window'; message='Процесс найден, но его окно не удалось закрыть.' }
+      }
+    }
+  }
+} else {
+  $started = $false
+  $method = ''
+  if ($target) {
+    switch ($target.Key) {
+      'notepad' {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\notepad.exe')
+        $started = $true; $method = 'notepad'
+      }
+      'calculator' {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\calc.exe')
+        $started = $true; $method = 'calculator'
+      }
+      'discord' {
+        $updater = Join-Path $env:LOCALAPPDATA 'Discord\\Update.exe'
+        if (Test-Path -LiteralPath $updater) {
+          Start-Process -FilePath $updater -ArgumentList @('--processStart','Discord.exe') -WorkingDirectory (Split-Path $updater)
+          $started = $true; $method = 'discord-updater'
+        }
+      }
+      'telegram' {
+        $telegramPaths = @(
+          (Join-Path $env:APPDATA 'Telegram Desktop\\Telegram.exe'),
+          (Join-Path $env:LOCALAPPDATA 'Programs\\Telegram Desktop\\Telegram.exe')
+        )
+        $exe = $telegramPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+        if ($exe) { Start-Process -FilePath $exe; $started = $true; $method='telegram-path' }
+      }
+      'steam' {
+        $exe = Get-Command 'steam.exe' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='steam-path' }
+      }
+      'chrome' {
+        $exe = Get-Command 'chrome.exe' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='chrome-path' }
+      }
+      'edge' {
+        $exe = Get-Command 'msedge.exe' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='edge-path' }
+      }
+      'vscode' {
+        $exe = Get-Command 'code.exe' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='vscode-path' }
+      }
+      'word' {
+        $exe = Get-Command 'WINWORD.EXE' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='word-path' }
+      }
+      'excel' {
+        $exe = Get-Command 'EXCEL.EXE' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='excel-path' }
+      }
+      'spotify' {
+        $exe = Get-Command 'Spotify.exe' -ErrorAction SilentlyContinue
+        if ($exe) { Start-Process -FilePath $exe.Source; $started=$true; $method='spotify-path' }
+      }
+      'explorer' {
+        Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe')
+        $started=$true; $method='explorer'
+      }
+    }
+  }
+
+  if (-not $started) {
+    $roots = @(
+      (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'),
+      (Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs')
+    ) | Where-Object { Test-Path -LiteralPath $_ }
+    $links = @()
+    foreach ($root in $roots) {
+      $links += Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -Recurse -ErrorAction SilentlyContinue
+    }
+    $link = $links | Where-Object {
+      $name = Normalize-AppName $_.BaseName
+      $name.Length -ge 3 -and ($name -eq $n -or $name.Contains($n) -or $n.Contains($name))
+    } | Select-Object -First 1
+
+    if ($link) {
+      $shell = New-Object -ComObject WScript.Shell
+      $shortcut = $shell.CreateShortcut($link.FullName)
+      if ($shortcut.TargetPath -and (Test-Path -LiteralPath $shortcut.TargetPath)) {
+        if ($shortcut.Arguments) {
+          Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $shortcut.WorkingDirectory
+        } else {
+          Start-Process -FilePath $shortcut.TargetPath -WorkingDirectory $shortcut.WorkingDirectory
+        }
+        $started=$true; $method='start-menu-shortcut'
+      }
+    }
+  }
+
+  if (-not $started -and $n.Length -ge 3) {
+    $apps = @(Get-StartApps | Where-Object {
+      $name = Normalize-AppName $_.Name
+      $name -eq $n -or $name.Contains($n) -or $n.Contains($name)
+    })
+    if ($apps.Count -gt 0 -and $apps[0].AppID) {
+      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('shell:AppsFolder\\' + $apps[0].AppID)
+      $started=$true; $method='windows-start-app'
+    }
+  }
+
+  if ($started) {
+    $result = @{ ok=$true; code='started'; message='Приложение запущено.'; method=$method }
+  } else {
+    $result = @{ ok=$false; code='app_not_found'; message='Не нашёл это приложение в меню «Пуск» или среди известных установленных программ.' }
+  }
+}
+$result | ConvertTo-Json -Compress
+\`;
+
+function runWindowsAppAction(action, query) {
+  return new Promise((resolve) => {
+    if (process.platform !== 'win32') {
+      resolve({ ok: false, code: 'unsupported_os', message: 'Управление приложениями доступно только в Windows.' });
+      return;
+    }
+    let encoded;
+    try {
+      encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT, 'utf16le').toString('base64');
+    } catch (error) {
+      resolve({ ok: false, code: 'encode_failed', message: error.message });
+      return;
+    }
+    let child;
+    try {
+      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, JARVIS_APP_ACTION: action, JARVIS_APP_QUERY: query }
+      });
+    } catch (error) {
+      resolve({ ok: false, code: 'spawn_failed', message: error.message });
+      return;
+    }
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch (_) {}
+      finish({ ok: false, code: 'timeout', message: 'Windows не ответила на команду вовремя. Повторите её.' });
+    }, 15000);
+    if (typeof timer.unref === 'function') timer.unref();
+    child.stdout.on('data', chunk => { if (stdout.length < 12000) stdout += String(chunk); });
+    child.stderr.on('data', chunk => { if (stderr.length < 4000) stderr += String(chunk); });
+    child.once('error', error => finish({ ok: false, code: 'spawn_failed', message: error.message }));
+    child.once('close', code => {
+      const lines = stdout.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+      for (let i = lines.length - 1; i >= 0; i--) {
+        try { finish(JSON.parse(lines[i])); return; } catch (_) {}
+      }
+      finish({ ok: false, code: 'no_result', message: (stderr || 'Windows не вернула результат команды.').trim().slice(0, 500) + ' (код ' + code + ')' });
+    });
+  });
+}
+
+function cleanWindowsTarget(value) {
+  return String(value || '')
+    .replace(/\\s+(?:котор(?:ый|ая|ое|ую)\\b.*|у\\s+меня\\b.*|которое\\s+есть\\s+на\\s+пк\\b.*|на\\s+(?:моем|моём)\\s+компьютере\\b.*)$/iu, '')
+    .replace(/^(?:приложение|программу|программу\\s+под\\s+названием)\\s+/iu, '')
+    .replace(/[.!?,;:]+$/g, '')
+    .trim();
+}
+
+async function handleWindowsAppCommand(rawText) {
+  const clean = String(rawText || '').trim().replace(/^(?:(?:эй\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\s:;.!?—-]*)/iu, '').trim();
+  if (!clean) return { handled: false };
+
+  if (/^(?:сверни|минимизируй)\\s+(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+    return { handled: true, text: 'Сворачиваю окно JARVIS.' };
+  }
+  if (/^(?:разверни|максимизируй|раскрой)\\s+(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+    if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.maximize(); mainWindow.focus(); }
+    return { handled: true, text: 'Разворачиваю окно JARVIS.' };
+  }
+  if (/^(?:восстанови|верни)\\s+(?:обычный\\s+размер\\s+)?(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+    if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.unmaximize(); mainWindow.focus(); }
+    return { handled: true, text: 'Возвращаю обычный размер окна.' };
+  }
+  if (/^(?:закрой|выключи|заверши|выход из)\\s+(?:джарвис|jarvis|приложение)\\s*$/iu.test(clean)) {
+    app.quit();
+    return { handled: true, text: 'Завершаю работу JARVIS.' };
+  }
+
+  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\s+(.+)$/iu);
+  const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\\s+(.+)$/iu);
+  const match = openMatch || closeMatch;
+  if (!match) return { handled: false };
+
+  const target = cleanWindowsTarget(match[1]);
+  if (!target) return { handled: true, text: 'Назови приложение, которое нужно ' + (openMatch ? 'открыть.' : 'закрыть.') };
+
+  const operation = openMatch ? 'open' : 'close';
+  const result = await runWindowsAppAction(operation, target);
+  if (result.ok) {
+    recordActivity((operation === 'open' ? 'Запущено: ' : 'Закрытие: ') + target, 'success');
+    if (operation === 'open') return { handled: true, text: 'Открываю ' + target + '.' };
+    return { handled: true, text: 'Отправил запрос на закрытие ' + target + '. Если там есть несохранённые изменения, Windows предложит их сохранить.' };
+  }
+  recordActivity((operation === 'open' ? 'Не найдено приложение: ' : 'Не удалось закрыть: ') + target, 'warning');
+  if (result.code === 'not_running') return { handled: true, text: target + ' сейчас не запущено.' };
+  if (result.code === 'save_dialog') return { handled: true, text: target + ' не закрылся. Возможно, приложение ожидает сохранения изменений.' };
+  if (operation === 'close' && result.code === 'app_not_found') return { handled: true, text: 'Не нашёл процесс ' + target + '. Возможно, приложение уже закрыто.' };
+  return { handled: true, text: (operation === 'open' ? 'Не удалось открыть ' : 'Не удалось закрыть ') + target + '. ' + (result.message || 'Проверь, что приложение установлено.') };
+}
+'''
+
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.2"
+package["version"] = "1.5.3"
 main_path.write_text(main, encoding="utf-8")
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 assert "Интернет-поиск без API" in main
 assert "if (!getApiKey())" in main
-assert package["version"] == "1.5.2"
-print("Applied JARVIS 1.5.2 no-API internet-search fallback.")
+assert package["version"] == "1.5.3"
+print("Applied JARVIS 1.5.3 Windows app controls and no-key search fallback.")
