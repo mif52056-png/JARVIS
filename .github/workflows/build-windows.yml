@@ -42,6 +42,13 @@ jobs:
           python .github/scripts/restore_embedded_source.py
           if ($LASTEXITCODE -ne 0) { throw "Electron source restoration failed." }
 
+      - name: Apply always-on JARVIS voice integration
+        shell: pwsh
+        run: |
+          python .github/scripts/apply_voice_patch.py
+          if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS voice patch failed." }
+
+
       - name: Build offline Russian voice runtime
         shell: pwsh
         run: |
@@ -78,6 +85,12 @@ jobs:
         run: |
           npm install --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
           if ($LASTEXITCODE -ne 0) { throw "npm install failed." }
+
+      - name: Validate Python voice module
+        shell: pwsh
+        run: |
+          python -m py_compile scripts/voice_agent.py .github/scripts/apply_voice_patch.py
+          if ($LASTEXITCODE -ne 0) { throw "Python voice module validation failed." }
 
       - name: Check JavaScript syntax
         shell: pwsh
