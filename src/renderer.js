@@ -98,7 +98,7 @@
   }
   function renderSettings() {
     const s = (state.data && state.data.settings) || {};
-    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><label class="checkbox-field"><input type="checkbox" name="alwaysListening" ' + (s.alwaysListening !== false ? 'checked' : '') + '> Всегда слушать слово активации «Джарвис», пока приложение открыто</label><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput !== false ? 'checked' : '') + '> Отвечать естественным мужским нейроголосом</label><p class="voice-privacy-note">Русская речь распознаётся локально на компьютере. Для естественного голосового ответа текст ответа отправляется в онлайн-сервис Microsoft Edge TTS; аудио микрофона туда не передаётся.</p><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
+    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><label class="checkbox-field"><input type="checkbox" name="alwaysListening" ' + (s.alwaysListening !== false ? 'checked' : '') + '> Всегда слушать слово активации «Джарвис», пока приложение открыто</label><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput !== false ? 'checked' : '') + '> Отвечать автономным русским мужским голосом Piper</label><p class="voice-privacy-note">Распознавание речи и озвучивание ответов работают локально на компьютере. Интернет и API-ключ для голоса не требуются.</p><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
   }
   function render() {
     const content = $('#content');
@@ -172,13 +172,13 @@
     audio.onended = finishSpeechPlayback;
     audio.onerror = () => {
       const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
-      finishSpeechPlayback();
-      toast('Не удалось воспроизвести голосовой ответ.', true);
+      state.voiceAudio = null;
+      toast('Не удалось воспроизвести автономный голос; использую резервный голос Windows.', true);
       fallbackSpeak(fallbackText);
     };
     audio.play().catch(error => {
       const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
-      finishSpeechPlayback();
+      state.voiceAudio = null;
       fallbackSpeak(fallbackText);
     });
   }
@@ -234,9 +234,9 @@
       return;
     }
     if (event.type === 'tts_error') {
-      setVoiceStatus('speaking', 'ОТВЕТ ГОТОВ · РЕЗЕРВНЫЙ ГОЛОС');
+      setVoiceStatus('speaking', 'РЕЗЕРВНЫЙ ОФЛАЙН-ГОЛОС WINDOWS');
       fallbackSpeak(state.pendingSpeechText || 'Извините, голосовой ответ сейчас недоступен.');
-      toast(event.message || 'Сервис нейроголоса недоступен.', true);
+      toast(event.message || 'Автономный голос временно недоступен.', true);
       return;
     }
     if (event.type === 'error') {
