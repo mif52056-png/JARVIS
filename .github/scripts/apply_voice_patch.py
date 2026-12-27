@@ -197,6 +197,8 @@ function speakWithVoiceAgent(rawText) {
   return true;
 }
 
+'''
+
 main = replace_once(main, "function createWindow() {", voice_main + "\nfunction createWindow() {\n  installVoicePermissionHandlers();", "voice runtime functions and mic permission handlers")
 main = replace_once(
     main,
