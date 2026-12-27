@@ -65,6 +65,7 @@ function getVoiceRuntimePaths() {
   return {
     executable: path.join(root, 'bin', 'JarvisVoice', 'JarvisVoice.exe'),
     model: path.join(root, 'model', 'vosk-model-small-ru-0.22'),
+    modelEn: path.join(root, 'model', 'vosk-model-small-en-us-0.15'),
     ttsModel: path.join(root, 'model', 'tts', 'ru_RU-ruslan-medium.onnx')
   };
 }
@@ -188,7 +189,7 @@ function startVoiceAgent() {
   emitVoiceEvent({ type: 'status', state: 'starting', message: 'Подключаю микрофон и загружаю автономный голос...' });
 
   try {
-    const args = ['--model', paths.model, '--tts-model', paths.ttsModel];
+    const args = ['--model', paths.model, '--model-en', paths.modelEn, '--tts-model', paths.ttsModel];
     const deviceKey = String(store.settings.microphoneDeviceKey || '');
     if (deviceKey) args.push('--device-key', deviceKey);
 
