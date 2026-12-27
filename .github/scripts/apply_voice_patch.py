@@ -214,6 +214,13 @@ main = replace_once(
 )
 
 voice_ipc = r'''
+ipcMain.handle('voice:consent', (event) => {
+  assertTrusted(event);
+  if (!store || !store.settings) throw new Error('Настройки JARVIS ещё не загружены.');
+  store.settings = { ...store.settings, voiceConsent: true };
+  saveStore();
+  return { voiceConsent: true };
+});
 ipcMain.handle('voice:start', (event) => {
   assertTrusted(event);
   return { started: startVoiceAgent() };
@@ -245,7 +252,7 @@ main = replace_once(main, "ipcMain.handle('app:bootstrap'", voice_ipc + "\nipcMa
 main = replace_once(
     main,
     "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), soundEffects: Boolean(incoming.soundEffects) };",
-    "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), alwaysListening: incoming.alwaysListening === undefined ? store.settings.alwaysListening !== false : Boolean(incoming.alwaysListening), voiceConsent: incoming.voiceConsent === true ? true : store.settings.voiceConsent === true, microphoneDeviceKey: incoming.microphoneDeviceKey === undefined ? (store.settings.microphoneDeviceKey || '') : cleanText(incoming.microphoneDeviceKey, 240), soundEffects: Boolean(incoming.soundEffects) };",
+    "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), alwaysListening: incoming.alwaysListening === undefined ? store.settings.alwaysListening !== false : Boolean(incoming.alwaysListening), voiceConsent: incoming.voiceConsent === true ? true : store.settings.voiceConsent === true, microphoneDeviceKey: incoming.microphoneDeviceKey === undefined ? (store.settings.microphoneDeviceKey || '') : String(incoming.microphoneDeviceKey || '').trim().slice(0, 240), soundEffects: Boolean(incoming.soundEffects) };",
     "save always-listening preference",
 )
 main = replace_once(
@@ -265,7 +272,7 @@ preload = replace_once(
     preload,
     "  setTheme: (theme) => ipcRenderer.invoke('system:theme', theme)\n",
     "  setTheme: (theme) => ipcRenderer.invoke('system:theme', theme),\n"
-    "  startVoice: () => ipcRenderer.invoke('voice:start'),\n"
+    "  grantMicrophoneConsent: () => ipcRenderer.invoke('voice:consent'),\n"    "  startVoice: () => ipcRenderer.invoke('voice:start'),\n"
     "  openMicrophoneSettings: () => ipcRenderer.invoke('voice:open-settings'),\n"
     "  stopVoice: () => ipcRenderer.invoke('voice:stop'),\n"
     "  speakText: (text) => ipcRenderer.invoke('voice:speak', text),\n"
@@ -281,7 +288,7 @@ preload = replace_once(
 
 # Keep all user data and the original files. Only upgrade the application manifest.
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.0"
+package["version"] = "1.5.1"
 build = package.setdefault("build", {})
 resources = build.setdefault("extraResources", [])
 voice_resource = {
@@ -302,4 +309,4 @@ assert "voice:event" in main
 assert "alwaysListening" in main
 assert "onVoiceEvent" in preload
 assert any(x.get("to") == "voice" for x in resources)
-print("Applied JARVIS 1.5.0 microphone consent, Windows media permissions, selected input device and offline voice.")
+print("Applied JARVIS 1.5.1: dedicated microphone consent IPC and safe empty microphone selection.")

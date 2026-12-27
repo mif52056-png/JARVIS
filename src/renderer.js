@@ -306,7 +306,8 @@
 
       const current = state.data.settings || {};
       if (current.voiceConsent !== true) {
-        state.data.settings = await api.saveSettings({ ...current, voiceConsent: true });
+        await api.grantMicrophoneConsent();
+        state.data.settings = { ...current, voiceConsent: true };
       }
       hideMicrophoneDialog();
       const result = await api.startVoice();

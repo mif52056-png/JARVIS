@@ -1,4 +1,4 @@
-# JARVIS Desktop 1.5.0
+# JARVIS Desktop 1.5.1
 
 Русскоязычный настольный ассистент для Windows на Electron.
 
@@ -71,3 +71,7 @@ Windows installer workflow восстанавливает исходные Elect
 Настройки, история, заметки и задачи хранятся локально в профиле пользователя Windows в файле jarvis-data.json. Не размещайте API-ключи и пользовательские данные в GitHub.
 
 Информация о включённых библиотеках, моделях и лицензиях: THIRD_PARTY_NOTICES.md.
+
+
+### JARVIS 1.5.1 hotfix
+Microphone permission is now saved through its own IPC command rather than the general text-settings form. An empty microphone selection is valid and means “use the Windows default device”.
