@@ -107,7 +107,7 @@ foreach ($item in $targets) {
 }
 
 if ($operation -eq 'close') {
-  if (-not $target -or $target.Key -eq 'explorer') {
+  if ($target -and $target.Key -eq 'explorer') {
     $result = @{ ok=$false; code='unsupported_close'; message='Не могу безопасно закрыть это приложение по имени. Уточните его название.' }
   } else {
     $procs = @()
