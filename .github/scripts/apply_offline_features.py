@@ -148,7 +148,12 @@ if ($operation -eq 'close') {
 } else {
   $started = $false
   $method = ''
-  if ($target) {
+  if ($operation -eq 'open' -and $n -in @('browser','браузер')) {
+    # Open a URL through the Windows registered default browser (Opera, Edge, Chrome, etc.).
+    Start-Process -FilePath 'https://www.google.com'
+    $started = $true; $method = 'default-browser'
+  }
+  if ($target -and -not $started) {
     switch ($target.Key) {
       'notepad' {
         Start-Process -FilePath (Join-Path $env:WINDIR 'System32\notepad.exe')
@@ -262,18 +267,13 @@ function runWindowsAppAction(action, query) {
       resolve({ ok: false, code: 'unsupported_os', message: 'Управление приложениями доступно только в Windows.' });
       return;
     }
-    let encoded;
-    try {
-      encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT, 'utf16le').toString('base64');
-    } catch (error) {
-      resolve({ ok: false, code: 'encode_failed', message: error.message });
-      return;
-    }
     let child;
     try {
-      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      // Feed the script through stdin. -EncodedCommand can exceed Windows' 32,767-char
+      // process command-line limit once this full PowerShell script is Base64 encoded.
+      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], {
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, JARVIS_APP_ACTION: action, JARVIS_APP_QUERY: query }
       });
     } catch (error) {
@@ -294,6 +294,8 @@ function runWindowsAppAction(action, query) {
       finish({ ok: false, code: 'timeout', message: 'Windows не ответила на команду вовремя. Повторите её.' });
     }, 15000);
     if (typeof timer.unref === 'function') timer.unref();
+    child.stdin.on('error', error => finish({ ok: false, code: 'stdin_failed', message: error.message }));
+    child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8');
     child.stdout.on('data', chunk => { if (stdout.length < 12000) stdout += String(chunk); });
     child.stderr.on('data', chunk => { if (stderr.length < 4000) stderr += String(chunk); });
     child.once('error', error => finish({ ok: false, code: 'spawn_failed', message: error.message }));
@@ -395,6 +397,9 @@ assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
+assert "'-Command', '-'" in main
+assert "-EncodedCommand" not in main
+assert "default-browser" in main
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
 assert package["version"] == "1.5.3"
