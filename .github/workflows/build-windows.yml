@@ -35,6 +35,12 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Restore Electron source files from the verified archive parts
+        shell: pwsh
+        run: |
+          python .github/scripts/restore_embedded_source.py
+          if ($LASTEXITCODE -ne 0) { throw "Electron source restoration failed." }
+
       - name: Generate Windows application icon
         shell: pwsh
         run: |
