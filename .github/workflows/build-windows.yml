@@ -83,10 +83,14 @@ jobs:
           $ttsConfig = "$ttsModel.json"
           Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx" -OutFile $ttsModel
           $ttsSha = (Get-FileHash -LiteralPath $ttsModel -Algorithm MD5).Hash.ToLowerInvariant()
-          if ($ttsSha -ne "731eb188e63b4c57320e38047ba2d850") {
+          if ($ttsSha -ne "6dc14778060ebe7ffb56e7270fb05e53") {
             throw "Piper Ruslan model checksum did not match the published voices catalog."
           }
           Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/ruslan/medium/ru_RU-ruslan-medium.onnx.json" -OutFile $ttsConfig
+          $ttsConfigMd5 = (Get-FileHash -LiteralPath $ttsConfig -Algorithm MD5).Hash.ToLowerInvariant()
+          if ($ttsConfigMd5 -ne "4cfcf3869c529cc61161b70bf9a8dea4") {
+            throw "Piper Ruslan config checksum did not match the published voices catalog."
+          }
           $ttsSettings = Get-Content -LiteralPath $ttsConfig -Raw | ConvertFrom-Json -AsHashtable
           if ($ttsSettings["language"]["code"] -ne "ru_RU" -or $ttsSettings["audio"]["sample_rate"] -ne 22050) {
             throw "Piper Ruslan metadata is invalid or does not describe Russian speech."
