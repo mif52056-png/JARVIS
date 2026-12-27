@@ -543,7 +543,8 @@ assert "folderCloseMatch" in main and "Shell.Application" in main
 assert "ru-RU-Lev:MAI-Voice-2.1-Flash" in main
 assert "getMicrosoftSpeechKey" in main and "voice:cloud-settings:save" in main
 assert "'-Command', '-'" in main
-assert "-EncodedCommand" not in main
+assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
+assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8')" in main
 assert "default-browser" in main
 assert "getCloudSpeechSettings" in preload and "saveCloudSpeechSettings" in preload
 assert "voiceAudioQueue" in renderer and "cloudSpeechEnabled" in renderer
