@@ -2,7 +2,7 @@
   'use strict';
   const api = window.jarvis;
   const $ = (selector, root = document) => root.querySelector(selector);
-  const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, voiceOff: null, voiceState: 'starting' };
+  const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, pendingSpeechText: '', voiceOff: null, voiceState: 'starting' };
   const pageMeta = {
     home: ['CONTROL CENTER / OVERVIEW', 'Панель управления'],
     chat: ['ARTIFICIAL INTELLIGENCE / CHAT', 'ИИ-ассистент'],
@@ -141,6 +141,7 @@
     utterance.pitch = 0.82;
     utterance.onend = () => {
       if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      state.pendingSpeechText = '';
       setVoiceStatus('listening', voiceStatusLabel('listening'));
     };
     window.speechSynthesis.speak(utterance);
@@ -148,6 +149,7 @@
   function speak(text) {
     const value = String(text || '').trim().slice(0, 1800);
     if (!value || !api || !state.data || !state.data.settings || state.data.settings.voiceOutput === false) return;
+    state.pendingSpeechText = value;
     setVoiceStatus('speaking', voiceStatusLabel('speaking'));
     api.speakText(value).catch(error => {
       toast('Нейроголос временно недоступен: ' + (error.message || 'ошибка связи'), true);
@@ -157,6 +159,7 @@
   function finishSpeechPlayback() {
     if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
     state.voiceAudio = null;
+    state.pendingSpeechText = '';
     setVoiceStatus('listening', voiceStatusLabel('listening'));
   }
   function playNeuralAudio(event) {
@@ -173,7 +176,7 @@
     };
     audio.play().catch(error => {
       finishSpeechPlayback();
-      fallbackSpeak('Не удалось воспроизвести нейроголос. ' + (error.message || ''));
+      fallbackSpeak(state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.');
     });
   }
   function sendVoiceCommand(command) {
@@ -196,8 +199,7 @@
       const command = String(wake[1] || '').trim();
       if (!command) {
         state.wakeUntil = Date.now() + 10000;
-        setVoiceStatus('awake', voiceStatusLabel('awake'));
-        speak('Слушаю.');
+        setVoiceStatus('awake', 'СЛУШАЮ ВАС · КОМАНДА В ТЕЧЕНИЕ 10 СЕКУНД');
         return;
       }
       state.wakeUntil = 0;
@@ -230,7 +232,7 @@
     }
     if (event.type === 'tts_error') {
       setVoiceStatus('speaking', 'ОТВЕТ ГОТОВ · РЕЗЕРВНЫЙ ГОЛОС');
-      fallbackSpeak('Извините, нейроголос сейчас недоступен.');
+      fallbackSpeak(state.pendingSpeechText || 'Извините, голосовой ответ сейчас недоступен.');
       toast(event.message || 'Сервис нейроголоса недоступен.', true);
       return;
     }
