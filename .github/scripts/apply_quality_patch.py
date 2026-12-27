@@ -215,15 +215,14 @@ voice_agent = replace_once(voice_agent, old_candidates, new_candidates, "bilingu
 voice_agent_path.write_text(voice_agent, encoding="utf-8")
 
 # Resolve standard folders even when the user does not explicitly say "папка".
-common_folders = (
-    "  const commonFolderMatch = clean.match(/^(?:открой|открыть|покажи|open)\\\\s+(?:папку\\\\s+)?(рабочий\\\\s+стол|загрузки|документы|фото\\\\s+и\\\\s+видео|фото|картинки|изображения|видео|музыка|downloads|documents|desktop|pictures|videos|music)$/iu);\\n"
-    "  if (commonFolderMatch) {\\n"
-    "    const folderName = cleanWindowsTarget(commonFolderMatch[1]);\\n"
-    "    const folderResult = await runWindowsAppAction('open', 'folder:' + folderName);\\n"
-    "    if (folderResult.ok) { recordActivity('Открыта папка: ' + folderName, 'success'); return { handled: true, text: 'Открываю папку «' + folderName + '».' }; }\\n"
-    "    return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };\\n"
-    "  }\\n"
-)
+common_folders = r"""  const commonFolderMatch = clean.match(/^(?:открой|открыть|покажи|open)\s+(?:папку\s+)?(рабочий\s+стол|загрузки|документы|фото\s+и\s+видео|фото|картинки|изображения|видео|музыка|downloads|documents|desktop|pictures|videos|music)$/iu);
+  if (commonFolderMatch) {
+    const folderName = cleanWindowsTarget(commonFolderMatch[1]);
+    const folderResult = await runWindowsAppAction('open', 'folder:' + folderName);
+    if (folderResult.ok) { recordActivity('Открыта папка: ' + folderName, 'success'); return { handled: true, text: 'Открываю папку «' + folderName + '».' }; }
+    return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };
+  }
+"""
 open_match = "  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\\\s+(.+)$/iu);"
 main = replace_once(main, open_match, common_folders + open_match, "standard folder shortcuts")
 
