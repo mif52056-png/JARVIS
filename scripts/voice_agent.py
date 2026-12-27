@@ -208,17 +208,22 @@ def get_ascii_model_cache() -> Path:
     )
 
 
-def prepare_model_paths(vosk_source: Path, piper_source: Path) -> tuple[Path, Path]:
+def prepare_model_paths(vosk_source: Path, vosk_en_source: Path | None, piper_source: Path) -> tuple[Path, Path | None, Path]:
     cache = get_ascii_model_cache()
     vosk_destination = cache / "vosk-model-small-ru-0.22"
+    vosk_en_destination = cache / "vosk-model-small-en-us-0.15"
     piper_destination = cache / "ru_RU-ruslan-medium.onnx"
 
     vosk_path = copy_model_if_needed(vosk_source, vosk_destination, valid_vosk_model)
+    vosk_en_path = None
+    if vosk_en_source and valid_vosk_model(vosk_en_source):
+        vosk_en_path = copy_model_if_needed(vosk_en_source, vosk_en_destination, valid_vosk_model)
     piper_path = copy_model_if_needed(piper_source, piper_destination, valid_piper_model)
 
-    if not str(vosk_path).isascii() or not str(piper_path).isascii():
-        raise RuntimeError("Windows вернул путь с символами вне ASCII для нативных голосовых библиотек.")
-    return vosk_path, piper_path
+    for candidate in (vosk_path, vosk_en_path, piper_path):
+        if candidate is not None and not str(candidate).isascii():
+            raise RuntimeError("Windows вернул путь с символами вне ASCII для нативных голосовых библиотек.")
+    return vosk_path, vosk_en_path, piper_path
 
 
 
@@ -468,6 +473,7 @@ def main() -> int:
     configure_stdio()
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default="", help="Russian Vosk model directory")
+    parser.add_argument("--model-en", default="", help="Optional English Vosk model directory")
     parser.add_argument("--tts-model", required=True, help="Piper ONNX voice model")
     parser.add_argument("--device-key", default="", help="Selected Windows microphone key")
     parser.add_argument("--self-test", action="store_true", help="Load both offline speech models and synthesize a sample")
@@ -475,6 +481,7 @@ def main() -> int:
     args = parser.parse_args()
 
     vosk_source = Path(args.model)
+    vosk_en_source = Path(args.model_en) if args.model_en else None
     piper_source = Path(args.tts_model)
     try:
         if not valid_piper_model(piper_source):
@@ -515,7 +522,7 @@ def main() -> int:
                 "В каталоге распознавания отсутствуют обязательные файлы модели: "
                 "am/final.mdl, conf/model.conf, graph/HCLr.fst или graph/Gr.fst."
             )
-        vosk_path, _ = prepare_model_paths(vosk_source, piper_source)
+        vosk_path, vosk_en_path, _ = prepare_model_paths(vosk_source, vosk_en_source, piper_source)
         memory = available_memory_mb()
 
         # No arbitrary 768 MB cutoff. Try the small Vosk model and report its real allocation error.
@@ -562,8 +569,18 @@ def main() -> int:
         devices = enumerate_input_devices()
         device, sample_rate = choose_input_device(devices, args.device_key)
 
+        english_model = None
+        if vosk_en_path is not None:
+            try:
+                english_model = Model(str(vosk_en_path))
+            except Exception as exc:
+                emit({"type": "warning", "message": "Английская модель не загрузилась; остаётся русское распознавание: " + str(exc)[:250]})
+
         recognizer = KaldiRecognizer(model, sample_rate)
         recognizer.SetWords(False)
+        english_recognizer = KaldiRecognizer(english_model, sample_rate) if english_model is not None else None
+        if english_recognizer is not None:
+            english_recognizer.SetWords(False)
 
         running.set()
         reader = threading.Thread(target=command_reader, daemon=True)
@@ -600,11 +617,21 @@ def main() -> int:
                 except queue.Empty:
                     continue
 
+                candidates = []
                 if recognizer.AcceptWaveform(audio):
-                    result = json.loads(recognizer.Result())
-                    text = str(result.get("text", "")).strip()
-                    if text:
-                        emit({"type": "recognized", "text": text})
+                    candidates.append(json.loads(recognizer.Result()))
+                if english_recognizer is not None and english_recognizer.AcceptWaveform(audio):
+                    candidates.append(json.loads(english_recognizer.Result()))
+                if candidates:
+                    def script_score(item):
+                        value = str(item.get("text", "")).strip()
+                        latin = len(re.findall(r"[a-z]", value, flags=re.I))
+                        cyrillic = len(re.findall(r"[а-яё]", value, flags=re.I))
+                        return (max(latin, cyrillic), len(value))
+                    best = max(candidates, key=script_score)
+                    recognized = str(best.get("text", "")).strip()
+                    if recognized:
+                        emit({"type": "recognized", "text": recognized})
 
         running.clear()
         speech_resumed.set()
