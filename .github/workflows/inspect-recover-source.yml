@@ -1,0 +1,109 @@
+name: Inspect and recover JARVIS source
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/inspect-recover-source.yml"
+      - "source/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  recover:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Reconstruct and validate source archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $parts = Get-ChildItem -Path "source" -Filter "*.b64" | Sort-Object Name
+          if ($parts.Count -lt 2) {
+            throw "Expected at least two base64 source parts in source/."
+          }
+
+          $encoded = ($parts | ForEach-Object {
+            [System.IO.File]::ReadAllText($_.FullName).Trim()
+          }) -join ""
+
+          Write-Host "Parts: $($parts.Count); encoded characters: $($encoded.Length)"
+          if ($encoded -match "[^A-Za-z0-9+/=]") {
+            throw "Source parts contain characters outside the base64 alphabet."
+          }
+
+          # The uploaded parts currently have a total length ending in modulo 4 = 1.
+          # Test the likely one-character trailing-copy correction, but validate the ZIP before accepting it.
+          $candidates = @()
+          if (($encoded.Length % 4) -eq 0) { $candidates += $encoded }
+          if (($encoded.Length % 4) -eq 1) { $candidates += $encoded.Substring(0, $encoded.Length - 1) }
+          if ($candidates.Count -eq 0) {
+            throw "Base64 length cannot be decoded safely (modulo 4 = $($encoded.Length % 4))."
+          }
+
+          Add-Type -AssemblyName System.IO.Compression
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $valid = $false
+          foreach ($candidate in $candidates) {
+            try {
+              $bytes = [Convert]::FromBase64String($candidate)
+              $zipPath = Join-Path $env:GITHUB_WORKSPACE "recovered-source.zip"
+              [System.IO.File]::WriteAllBytes($zipPath, $bytes)
+              $archive = [System.IO.Compression.ZipFile]::OpenRead($zipPath)
+              $entries = @($archive.Entries)
+              if ($entries.Count -eq 0) { $archive.Dispose(); throw "ZIP archive is empty." }
+              $archive.Dispose()
+              Expand-Archive -LiteralPath $zipPath -DestinationPath (Join-Path $env:GITHUB_WORKSPACE "recovered") -Force
+              $valid = $true
+              Write-Host "ZIP validated. Entries: $($entries.Count)"
+              $entries | ForEach-Object { Write-Host ("FILE: " + $_.FullName + " (" + $_.Length + " bytes)") }
+              break
+            } catch {
+              Write-Host ("Candidate rejected: " + $_.Exception.Message)
+            }
+          }
+          if (-not $valid) {
+            throw "Could not reconstruct a valid ZIP from the uploaded base64 parts."
+          }
+
+      - name: Inspect recovered project without executing it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $root = Join-Path $env:GITHUB_WORKSPACE "recovered/JARVIS"
+          if (-not (Test-Path $root)) {
+            $dirs = Get-ChildItem (Join-Path $env:GITHUB_WORKSPACE "recovered") -Directory
+            if ($dirs.Count -eq 1) { $root = $dirs[0].FullName }
+          }
+          if (-not (Test-Path $root)) { throw "Could not locate recovered JARVIS project root." }
+
+          Write-Host "PROJECT ROOT: $root"
+          $packagePath = Join-Path $root "package.json"
+          if (-not (Test-Path $packagePath)) { throw "package.json is missing." }
+          Write-Host "===== package.json ====="
+          Get-Content -LiteralPath $packagePath -Raw
+          Write-Host "===== SOURCE FILE LIST ====="
+          Get-ChildItem -LiteralPath $root -Recurse -File |
+            ForEach-Object { Write-Host (($_.FullName.Substring($root.Length + 1)) + " (" + $_.Length + " bytes)") }
+          foreach ($name in @("main.js", "preload.js")) {
+            $path = Join-Path $root $name
+            if (Test-Path $path) {
+              Write-Host "===== $name ====="
+              Get-Content -LiteralPath $path -Raw
+            }
+          }
+
+      - name: Upload recovered source for verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Recovered-Source-1.2.1
+          path: |
+            recovered/**
+            recovered-source.zip
+          if-no-files-found: error
+          retention-days: 7
