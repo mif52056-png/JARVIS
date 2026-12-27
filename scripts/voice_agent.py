@@ -129,6 +129,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
     parser.add_argument("--voice", default=VOICE_NAME)
+    parser.add_argument("--self-test", action="store_true", help="Load model and audio backend without opening the microphone")
     args = parser.parse_args()
 
     model_path = Path(args.model)
@@ -138,6 +139,12 @@ def main() -> int:
 
     try:
         SetLogLevel(-1)
+        if args.self_test:
+            Model(str(model_path))
+            device_count = len(sd.query_devices())
+            emit({"type": "self_test_ok", "audio_devices_visible": device_count})
+            return 0
+
         emit({"type": "status", "message": "Загружаю локальную модель речи..."})
         model = Model(str(model_path))
 
