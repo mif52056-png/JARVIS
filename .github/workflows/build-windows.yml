@@ -12,6 +12,7 @@ on:
       - "assets/**"
       - "scripts/**"
       - ".github/workflows/build-windows.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 permissions:
@@ -41,12 +42,36 @@ jobs:
           python .github/scripts/restore_embedded_source.py
           if ($LASTEXITCODE -ne 0) { throw "Electron source restoration failed." }
 
+      - name: Build offline Russian voice runtime
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          python -m pip install --upgrade pip
+          python -m pip install vosk sounddevice edge-tts pyinstaller
+          New-Item -ItemType Directory -Force -Path "voice_runtime/model" | Out-Null
+          $modelZip = Join-Path $env:RUNNER_TEMP "vosk-model-small-ru-0.22.zip"
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" -OutFile $modelZip
+          $sha = (Get-FileHash -LiteralPath $modelZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($sha -ne "961d5ff98a17f4aa6de69864d0aa71fa5bac682301d2b5d17a3f24c5c99a46d4") {
+            throw "Russian Vosk model checksum did not match the published model."
+          }
+          Expand-Archive -LiteralPath $modelZip -DestinationPath "voice_runtime/model" -Force
+          if (-not (Test-Path "voice_runtime/model/vosk-model-small-ru-0.22/am/final.mdl")) {
+            throw "Russian Vosk model was not extracted correctly."
+          }
+          python -m PyInstaller --noconfirm --clean --onedir --name JarvisVoice --distpath voice_runtime/bin --workpath voice_runtime/build --specpath voice_runtime/build --collect-all vosk --collect-all sounddevice --collect-all edge_tts --collect-all aiohttp --collect-all certifi --collect-all yarl --collect-all multidict --collect-all cffi --hidden-import=sounddevice --hidden-import=vosk --hidden-import=edge_tts scripts/voice_agent.py
+          if ($LASTEXITCODE -ne 0) { throw "Voice runtime packaging failed." }
+          if (-not (Test-Path "voice_runtime/bin/JarvisVoice/JarvisVoice.exe")) {
+            throw "Bundled JARVIS voice executable is missing."
+          }
+
       - name: Generate Windows application icon
         shell: pwsh
         run: |
           python scripts/make_icon.py
           if ($LASTEXITCODE -ne 0) { throw "Icon generation failed." }
           if (-not (Test-Path "assets/jarvis.ico")) { throw "Windows icon was not generated." }
+
 
       - name: Install dependencies
         shell: pwsh
