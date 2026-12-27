@@ -450,7 +450,7 @@ audio_block = r'''  function finishSpeechPlayback() {
     if (!state.voiceAudio) playNextVoiceAudio();
   }
 '''
-renderer = renderer.slice(0,start) + audio_block + renderer.slice(end)
+renderer = renderer[:start] + audio_block + renderer[end:]
 
 renderer = replace_once(
     renderer,
