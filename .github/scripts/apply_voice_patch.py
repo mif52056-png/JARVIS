@@ -285,12 +285,9 @@ main = replace_once(
 )
 main = replace_once(
     main,
-    "  mainWindow.once('ready-to-show', () => {
-    mainWindow.show();
-    if (store?.settings?.voiceOutput !== false) startVoiceTts();
-  });",
     "  mainWindow.once('ready-to-show', () => mainWindow.show());",
-    "automatic microphone startup",
+    "  mainWindow.once('ready-to-show', () => {\\n    mainWindow.show();\\n    if (store?.settings?.voiceOutput !== false) startVoiceTts();\\n  });",
+    "start offline speech service independently of microphone consent",
 )
 
 voice_ipc = r'''
