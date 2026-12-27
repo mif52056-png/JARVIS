@@ -1,47 +1,46 @@
-# Third-party notices — JARVIS 1.3.0
-
-JARVIS includes or downloads the following third-party components for its optional always-on voice assistant. Their license texts and source are available at the links below.
+# Third-party notices — JARVIS 1.4.0
 
 ## Vosk speech recognition engine
-
-- Package: `vosk` 0.3.45
+- Package: vosk 0.3.45
 - License: Apache License 2.0
 - Source: https://github.com/alphacep/vosk-api
 - Package: https://pypi.org/project/vosk/
+- Runs locally for Russian speech recognition.
 
-## Russian acoustic/language model
-
-- Model: `vosk-model-small-ru-0.22` (approximately 45 MB)
+## Russian Vosk model
+- Model: vosk-model-small-ru-0.22
 - License: Apache License 2.0
-- Model catalogue and download: https://alphacephei.com/vosk/models
-- The model is used locally on the computer for Russian speech recognition.
+- Catalogue/download: https://alphacephei.com/vosk/models
+- Used locally on the user's computer.
+
+## Piper TTS engine
+- Package: piper-tts 1.9.2
+- License: GPL-3.0-or-later
+- Source and license: https://github.com/OHF-Voice/piper1-gpl
+- Python API: https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/API_PYTHON.md
+- Piper is packaged in the separate JarvisVoice.exe helper. Source of the helper is in scripts/voice_agent.py and its build workflow. The helper communicates with JARVIS using JSON messages over stdin/stdout.
+
+## Russian Piper voice model
+- Model: ru_RU-denis-medium.onnx
+- Model license: MIT (rhasspy/piper-voices)
+- Source: https://huggingface.co/rhasspy/piper-voices/tree/main/ru/ru_RU/denis/medium
+- Used locally for offline Russian speech synthesis.
+- Voice pacing is configured for slow, calm, measured assistant-style speech. It is not an exact copy of the Fish Audio character preset.
 
 ## SoundDevice
-
-- Package: `sounddevice` 0.5.6
+- Package: sounddevice 0.5.6
 - License: MIT
 - Source: https://github.com/spatialaudio/python-sounddevice
 - Package: https://pypi.org/project/sounddevice/
 
-## edge-tts
-
-- Package: `edge-tts` 7.4.3
-- License expression: LGPL-3.0-only AND MIT
-- Source: https://github.com/rany2/edge-tts
-- Package: https://pypi.org/project/edge-tts/
-- Used to request Microsoft Edge's online text-to-speech service.
-
-The voice runtime is a separate helper process and communicates with JARVIS through JSON messages over standard input/output. It can be replaced or rebuilt independently. Its build source is in `scripts/voice_agent.py`.
-
 ## PyInstaller
-
-- Package: `PyInstaller` 6.22.3 (build-time tool)
+- Package: PyInstaller 6.22.3 (build-time tool)
 - License: GPLv2-or-later with the PyInstaller exception
 - Source and license: https://github.com/pyinstaller/pyinstaller
 
 ## Voice and privacy behaviour
-
-- Microphone audio is processed locally by Vosk. JARVIS does not upload microphone recordings to the text-to-speech service.
-- When spoken replies are enabled, the text of JARVIS's reply is sent to the online Microsoft Edge TTS service to synthesize speech. Internet access is therefore needed for the neural voice.
-- If the online voice service is unavailable, JARVIS falls back to the speech synthesis voices installed with Windows/Chromium.
-- The microphone remains active only while the JARVIS application is running and the “Always listen for ‘Jarvis’” setting is enabled.
+- Microphone audio is processed locally by Vosk.
+- Text-to-speech is performed locally by Piper. Internet access is not needed to listen or speak.
+- No microphone recording or assistant reply text is sent to a cloud speech service.
+- The microphone remains active only while JARVIS is running and the “Always listen for ‘Jarvis’” setting is enabled.
+- Voice models are copied to an ASCII-only Windows path under ProgramData or the Public profile when required. This avoids native-library problems with non-ASCII Windows user-profile paths.

@@ -48,6 +48,12 @@ jobs:
           python .github/scripts/apply_voice_patch.py
           if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS voice patch failed." }
 
+      - name: Apply no-API internet search fallback
+        shell: pwsh
+        run: |
+          python .github/scripts/apply_offline_features.py
+          if ($LASTEXITCODE -ne 0) { throw "Applying no-API search fallback failed." }
+
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -104,7 +110,7 @@ jobs:
       - name: Validate Python voice module
         shell: pwsh
         run: |
-          python -m py_compile scripts/voice_agent.py .github/scripts/apply_voice_patch.py
+          python -m py_compile scripts/voice_agent.py .github/scripts/apply_voice_patch.py .github/scripts/apply_offline_features.py
           if ($LASTEXITCODE -ne 0) { throw "Python voice module validation failed." }
 
       - name: Check JavaScript syntax
@@ -119,9 +125,22 @@ jobs:
           npx electron-builder --win nsis --x64 --publish never
           if ($LASTEXITCODE -ne 0) { throw "Windows installer build failed." }
 
-      - name: Verify installer output
+      - name: Verify packaged offline voice models and runtime
         shell: pwsh
         run: |
+          $voiceRoot = "dist/win-unpacked/resources/voice"
+          $required = @(
+            "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe",
+            "$voiceRoot/model/vosk-model-small-ru-0.22/am/final.mdl",
+            "$voiceRoot/model/tts/ru_RU-denis-medium.onnx",
+            "$voiceRoot/model/tts/ru_RU-denis-medium.onnx.json"
+          )
+          foreach ($item in $required) {
+            if (-not (Test-Path -LiteralPath $item)) { throw "Missing packaged voice resource: $item" }
+          }
+          & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-denis-medium.onnx" --self-test
+          if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
+
           $installers = @(Get-ChildItem -Path "dist" -Filter "*.exe" -File)
           if ($installers.Count -lt 1) { throw "No Windows installer EXE was produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }

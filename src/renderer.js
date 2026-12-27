@@ -152,7 +152,7 @@
     state.pendingSpeechText = value;
     setVoiceStatus('speaking', voiceStatusLabel('speaking'));
     api.speakText(value).catch(error => {
-      toast('Нейроголос временно недоступен: ' + (error.message || 'ошибка связи'), true);
+      toast('Автономный голос не запустился: ' + (error.message || 'ошибка'), true);
       fallbackSpeak(value);
     });
   }
@@ -169,6 +169,8 @@
     }
     const audio = new Audio('data:' + (event.mime || 'audio/mpeg') + ';base64,' + event.data);
     state.voiceAudio = audio;
+    // Slightly slower playback with pitch preservation disabled gives a lower, calmer tone.
+    try { audio.preservesPitch = false; audio.playbackRate = 0.96; } catch (_) {}
     audio.onended = finishSpeechPlayback;
     audio.onerror = () => {
       const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';

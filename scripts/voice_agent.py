@@ -27,11 +27,12 @@ stdout_lock = threading.Lock()
 
 # Calm, measured delivery. This changes pacing, not the identity of the speaker.
 PIPER_CONFIG = SynthesisConfig(
-    length_scale=1.12,
-    noise_scale=0.48,
-    noise_w_scale=0.34,
+    # Deliberate, measured pacing for a calm assistant-style delivery.
+    length_scale=1.16,
+    noise_scale=0.44,
+    noise_w_scale=0.32,
     volume=0.96,
-    sentence_silence=0.28,
+    sentence_silence=0.32,
 )
 
 
@@ -126,6 +127,11 @@ def copy_model_if_needed(source: Path, destination: Path, validator) -> Path:
         final_json = Path(str(final_file) + ".json")
         temporary_file = temporary / source.name
         temporary_json = Path(str(temporary_file) + ".json")
+        # Remove an old incomplete copy before replacing it.
+        if final_file.exists():
+            final_file.unlink()
+        if final_json.exists():
+            final_json.unlink()
         shutil.move(str(temporary_file), str(final_file))
         shutil.move(str(temporary_json), str(final_json))
         shutil.rmtree(temporary, ignore_errors=True)
@@ -302,8 +308,18 @@ def main() -> int:
         if not valid_piper_model(piper_source):
             raise RuntimeError("Не найдена или повреждена автономная модель мужского голоса Piper.")
 
+        emit({"type": "status", "message": "Проверяю и подготавливаю локальные голосовые модели..."})
         vosk_path, piper_path = prepare_model_paths(vosk_source, piper_source)
         memory = available_memory_mb()
+
+        # The user's PC showed 94% RAM usage. Fail clearly before Vosk emits
+        # the opaque "Failed to create a model" message from its native library.
+        if not args.self_test and memory is not None and memory < 768:
+            raise RuntimeError(
+                "Для запуска постоянного распознавания желательно не менее 768 МБ свободной RAM. "
+                + f"Сейчас доступно около {memory} МБ. Закройте браузер, игры и тяжёлые программы, "
+                "затем перезапустите JARVIS."
+            )
 
         SetLogLevel(-1)
         emit({
