@@ -37,6 +37,9 @@ main = main.replace(old, new, 1)
 windows_command_code = r'''
 const WINDOWS_APP_ACTION_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
+$utf8 = New-Object System.Text.UTF8Encoding($false)
+[Console]::OutputEncoding = $utf8
+$OutputEncoding = $utf8
 $q = [Environment]::GetEnvironmentVariable('JARVIS_APP_QUERY')
 $operation = [Environment]::GetEnvironmentVariable('JARVIS_APP_ACTION')
 
@@ -48,6 +51,34 @@ function Normalize-AppName([string]$value) {
 }
 
 $n = Normalize-AppName $q
+if ($operation -eq 'open' -and $q.StartsWith('folder:')) {
+  $folderName = $q.Substring(7).Trim()
+  $knownFolders = @{
+    'фото' = [Environment]::GetFolderPath('MyPictures')
+    'картинки' = [Environment]::GetFolderPath('MyPictures')
+    'изображения' = [Environment]::GetFolderPath('MyPictures')
+    'видео' = [Environment]::GetFolderPath('MyVideos')
+    'загрузки' = (Join-Path $HOME 'Downloads')
+    'рабочий стол' = [Environment]::GetFolderPath('Desktop')
+    'документы' = [Environment]::GetFolderPath('MyDocuments')
+    'музыка' = [Environment]::GetFolderPath('MyMusic')
+  }
+  $folderPath = $knownFolders[$folderName.ToLowerInvariant()]
+  if (-not $folderPath -or -not (Test-Path -LiteralPath $folderPath -PathType Container)) {
+    $roots = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $HOME 'Downloads'), [Environment]::GetFolderPath('MyPictures'), [Environment]::GetFolderPath('MyVideos'), (Join-Path $HOME 'OneDrive\Desktop')) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
+    foreach ($root in $roots) {
+      $found = Get-ChildItem -LiteralPath $root -Directory -Recurse -Depth 3 -ErrorAction SilentlyContinue | Where-Object { (Normalize-AppName $_.Name) -eq (Normalize-AppName $folderName) } | Select-Object -First 1
+      if ($found) { $folderPath = $found.FullName; break }
+    }
+  }
+  if ($folderPath -and (Test-Path -LiteralPath $folderPath -PathType Container)) {
+    Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList @($folderPath)
+    @{ ok=$true; code='folder_opened'; message='Папка открыта.' } | ConvertTo-Json -Compress
+  } else {
+    @{ ok=$false; code='folder_not_found'; message='Папка не найдена в стандартных папках пользователя и на рабочем столе.' } | ConvertTo-Json -Compress
+  }
+  exit
+}
 $targets = @(
   @{ Key='notepad'; Aliases=@('notepad','блокнот','notepadexe'); Processes=@('notepad'); Launch='notepad' },
   @{ Key='discord'; Aliases=@('discord','дискорд'); Processes=@('Discord'); Launch='discord' },
@@ -79,7 +110,17 @@ if ($operation -eq 'close') {
   if (-not $target -or $target.Key -eq 'explorer') {
     $result = @{ ok=$false; code='unsupported_close'; message='Не могу безопасно закрыть это приложение по имени. Уточните его название.' }
   } else {
-    $procs = @(Get-Process -Name $target.Processes -ErrorAction SilentlyContinue)
+    $procs = @()
+    if ($target) {
+      $procs = @(Get-Process -Name $target.Processes -ErrorAction SilentlyContinue)
+    } else {
+      $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $_.MainWindowHandle -ne 0 -and (
+          (Normalize-AppName $_.ProcessName).Contains($n) -or
+          (Normalize-AppName $_.MainWindowTitle).Contains($n)
+        )
+      })
+    }
     if ($procs.Count -eq 0) {
       $result = @{ ok=$false; code='not_running'; message='Это приложение сейчас не запущено.' }
     } else {
