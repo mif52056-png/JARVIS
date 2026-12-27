@@ -28,6 +28,13 @@ if old not in main:
     raise SystemExit("Не найден точный участок askModel в main.js; сборка остановлена.")
 main = main.replace(old, new, 1)
 
+# Emit focused source diagnostics into the Actions log so API stalls can be fixed against the actual code.
+for needle in ("async function askModel", "function askModel", "ipcMain.handle('app:send", "ipcMain.handle('chat:", "async function sendMessage", "function handleBuiltInCommand"):
+    index = main.find(needle)
+    if index >= 0:
+        print("\\n--- JARVIS SOURCE DIAGNOSTIC: " + needle + " ---")
+        print(main[max(0, index - 500):index + 4200])
+
 package = json.loads(package_path.read_text(encoding="utf-8"))
 package["version"] = "1.5.1"
 main_path.write_text(main, encoding="utf-8")
