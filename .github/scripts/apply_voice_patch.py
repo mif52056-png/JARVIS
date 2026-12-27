@@ -100,7 +100,8 @@ function startVoiceAgent() {
     const child = spawn(paths.executable, ['--model', paths.model], {
       cwd: path.dirname(paths.executable),
       windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe']
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
     });
     voiceAgentProcess = child;
 
@@ -127,8 +128,19 @@ function startVoiceAgent() {
     child.on('exit', (code) => {
       output.close();
       if (voiceAgentProcess === child) voiceAgentProcess = null;
-      if (voiceAgentStopping || appIsQuitting) {
+      if (appIsQuitting) {
         voiceAgentStopping = false;
+        return;
+      }
+      if (voiceAgentStopping) {
+        voiceAgentStopping = false;
+        if (store && store.settings && store.settings.alwaysListening !== false) {
+          voiceAgentRestartTimer = setTimeout(() => {
+            voiceAgentRestartTimer = null;
+            startVoiceAgent();
+          }, 400);
+          if (typeof voiceAgentRestartTimer.unref === 'function') voiceAgentRestartTimer.unref();
+        }
         return;
       }
       emitVoiceEvent({
