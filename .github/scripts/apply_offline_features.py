@@ -22,8 +22,8 @@ main = main.replace(
     windows_command_code + "\n" + built_in_marker,
     1,
 )
-command_hook = "async function handleBuiltInCommand(text) {\\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
-command_hook_new = "async function handleBuiltInCommand(text) {\\n  const windowsCommand = await handleWindowsAppCommand(text);\\n  if (windowsCommand.handled) return windowsCommand;\\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook = "async function handleBuiltInCommand(text) {\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook_new = "async function handleBuiltInCommand(text) {\n  const windowsCommand = await handleWindowsAppCommand(text);\n  if (windowsCommand.handled) return windowsCommand;\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
 if command_hook not in main:
     raise SystemExit("Не найдено место для подключения команд открытия/закрытия приложений.")
 main = main.replace(command_hook, command_hook_new, 1)
@@ -49,7 +49,7 @@ if old not in main:
 main = main.replace(old, new, 1)
 
 windows_command_code = r'''
-const WINDOWS_APP_ACTION_SCRIPT = String.raw\`
+const WINDOWS_APP_ACTION_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
 $q = [Environment]::GetEnvironmentVariable('JARVIS_APP_QUERY')
 $operation = [Environment]::GetEnvironmentVariable('JARVIS_APP_ACTION')
@@ -57,7 +57,7 @@ $operation = [Environment]::GetEnvironmentVariable('JARVIS_APP_ACTION')
 function Normalize-AppName([string]$value) {
   if ([string]::IsNullOrWhiteSpace($value)) { return '' }
   $normalized = $value.Normalize([Text.NormalizationForm]::FormKD).ToLowerInvariant()
-  $normalized = [regex]::Replace($normalized, '\\p{Mn}', '')
+  $normalized = [regex]::Replace($normalized, '\p{Mn}', '')
   return [regex]::Replace($normalized, '[^a-z0-9а-яё]', '')
 }
 
@@ -124,15 +124,15 @@ if ($operation -eq 'close') {
   if ($target) {
     switch ($target.Key) {
       'notepad' {
-        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\notepad.exe')
+        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\notepad.exe')
         $started = $true; $method = 'notepad'
       }
       'calculator' {
-        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\\calc.exe')
+        Start-Process -FilePath (Join-Path $env:WINDIR 'System32\calc.exe')
         $started = $true; $method = 'calculator'
       }
       'discord' {
-        $updater = Join-Path $env:LOCALAPPDATA 'Discord\\Update.exe'
+        $updater = Join-Path $env:LOCALAPPDATA 'Discord\Update.exe'
         if (Test-Path -LiteralPath $updater) {
           Start-Process -FilePath $updater -ArgumentList @('--processStart','Discord.exe') -WorkingDirectory (Split-Path $updater)
           $started = $true; $method = 'discord-updater'
@@ -140,8 +140,8 @@ if ($operation -eq 'close') {
       }
       'telegram' {
         $telegramPaths = @(
-          (Join-Path $env:APPDATA 'Telegram Desktop\\Telegram.exe'),
-          (Join-Path $env:LOCALAPPDATA 'Programs\\Telegram Desktop\\Telegram.exe')
+          (Join-Path $env:APPDATA 'Telegram Desktop\Telegram.exe'),
+          (Join-Path $env:LOCALAPPDATA 'Programs\Telegram Desktop\Telegram.exe')
         )
         $exe = $telegramPaths | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
         if ($exe) { Start-Process -FilePath $exe; $started = $true; $method='telegram-path' }
@@ -183,8 +183,8 @@ if ($operation -eq 'close') {
 
   if (-not $started) {
     $roots = @(
-      (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs'),
-      (Join-Path $env:ProgramData 'Microsoft\\Windows\\Start Menu\\Programs')
+      (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
+      (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')
     ) | Where-Object { Test-Path -LiteralPath $_ }
     $links = @()
     foreach ($root in $roots) {
@@ -215,7 +215,7 @@ if ($operation -eq 'close') {
       $name -eq $n -or $name.Contains($n) -or $n.Contains($name)
     })
     if ($apps.Count -gt 0 -and $apps[0].AppID) {
-      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('shell:AppsFolder\\' + $apps[0].AppID)
+      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('shell:AppsFolder\' + $apps[0].AppID)
       $started=$true; $method='windows-start-app'
     }
   }
@@ -227,7 +227,7 @@ if ($operation -eq 'close') {
   }
 }
 $result | ConvertTo-Json -Compress
-\`;
+`;
 
 function runWindowsAppAction(action, query) {
   return new Promise((resolve) => {
@@ -271,7 +271,7 @@ function runWindowsAppAction(action, query) {
     child.stderr.on('data', chunk => { if (stderr.length < 4000) stderr += String(chunk); });
     child.once('error', error => finish({ ok: false, code: 'spawn_failed', message: error.message }));
     child.once('close', code => {
-      const lines = stdout.split(/\\r?\\n/).map(line => line.trim()).filter(Boolean);
+      const lines = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
       for (let i = lines.length - 1; i >= 0; i--) {
         try { finish(JSON.parse(lines[i])); return; } catch (_) {}
       }
@@ -282,35 +282,35 @@ function runWindowsAppAction(action, query) {
 
 function cleanWindowsTarget(value) {
   return String(value || '')
-    .replace(/\\s+(?:котор(?:ый|ая|ое|ую)\\b.*|у\\s+меня\\b.*|которое\\s+есть\\s+на\\s+пк\\b.*|на\\s+(?:моем|моём)\\s+компьютере\\b.*)$/iu, '')
-    .replace(/^(?:приложение|программу|программу\\s+под\\s+названием)\\s+/iu, '')
+    .replace(/\s+(?:котор(?:ый|ая|ое|ую)\b.*|у\s+меня\b.*|которое\s+есть\s+на\s+пк\b.*|на\s+(?:моем|моём)\s+компьютере\b.*)$/iu, '')
+    .replace(/^(?:приложение|программу|программу\s+под\s+названием)\s+/iu, '')
     .replace(/[.!?,;:]+$/g, '')
     .trim();
 }
 
 async function handleWindowsAppCommand(rawText) {
-  const clean = String(rawText || '').trim().replace(/^(?:(?:эй\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\s:;.!?—-]*)/iu, '').trim();
+  const clean = String(rawText || '').trim().replace(/^(?:(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\s:;.!?—-]*)/iu, '').trim();
   if (!clean) return { handled: false };
 
-  if (/^(?:сверни|минимизируй)\\s+(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+  if (/^(?:сверни|минимизируй)\s+(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
     return { handled: true, text: 'Сворачиваю окно JARVIS.' };
   }
-  if (/^(?:разверни|максимизируй|раскрой)\\s+(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+  if (/^(?:разверни|максимизируй|раскрой)\s+(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.maximize(); mainWindow.focus(); }
     return { handled: true, text: 'Разворачиваю окно JARVIS.' };
   }
-  if (/^(?:восстанови|верни)\\s+(?:обычный\\s+размер\\s+)?(?:окно\\s+)?(?:джарвис|приложение)?\\s*$/iu.test(clean)) {
+  if (/^(?:восстанови|верни)\s+(?:обычный\s+размер\s+)?(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.unmaximize(); mainWindow.focus(); }
     return { handled: true, text: 'Возвращаю обычный размер окна.' };
   }
-  if (/^(?:закрой|выключи|заверши|выход из)\\s+(?:джарвис|jarvis|приложение)\\s*$/iu.test(clean)) {
+  if (/^(?:закрой|выключи|заверши|выход из)\s+(?:джарвис|jarvis|приложение)\s*$/iu.test(clean)) {
     app.quit();
     return { handled: true, text: 'Завершаю работу JARVIS.' };
   }
 
-  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\s+(.+)$/iu);
-  const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\\s+(.+)$/iu);
+  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\s+(.+)$/iu);
+  const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\s+(.+)$/iu);
   const match = openMatch || closeMatch;
   if (!match) return { handled: false };
 
