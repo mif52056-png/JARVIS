@@ -242,3 +242,38 @@ body {
 @keyframes voice-pulse { 0%,100% { transform:scale(.85); opacity:.75; } 50% { transform:scale(1.25); opacity:1; } }
 @media (max-width: 1080px) { .voice-status { max-width:210px; } }
 @media (max-width: 850px) { .voice-status { max-width:34px; padding:8px; } .voice-status #voice-status-text { display:none; } }
+
+
+/* Voice-first workspace refinements */
+.chat-layout { grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; }
+.chat-side { display: none; }
+.chat-panel { height: 100%; min-height: 0; }
+.chat-head { min-height: 66px; padding: 16px 20px; }
+.chat-head strong { color: #f2e8d8; font-size: 14px; letter-spacing: .8px; }
+.chat-head span { color: #b49b75; letter-spacing: 1.1px; font-size: 8px; }
+.chat-messages { padding: 25px clamp(18px, 4vw, 58px); }
+.message { max-width: min(78%, 760px); padding: 14px 17px; border-radius: 11px; }
+.message.user { background: rgba(128, 96, 54, .22); }
+.message.assistant { background: rgba(38, 38, 35, .9); }
+.message-body { font-size: 12px; line-height: 1.75; }
+.chat-compose { padding: 14px 18px; background: rgba(10,11,11,.42); }
+.chat-compose textarea { min-height: 48px; padding: 14px 15px; border-radius: 8px; font-size: 12px; }
+.chat-compose .btn { min-width: 116px; height: 48px; border-radius: 8px; }
+.voice-welcome { width: min(420px, 92%); border: 0; background: transparent; font-size: 11px; line-height: 1.8; }
+.voice-welcome strong { font-size: 18px; font-weight: 500; letter-spacing: .5px; margin: 17px 0 7px; color: #f0e3cc; }
+.welcome-core {
+  width: 92px; height: 92px; margin: 0 auto 17px; display:grid; place-items:center;
+  border-radius:50%; border:1px solid rgba(211,173,114,.62); color:#edd6ad;
+  font-size:34px; font-weight:300; text-shadow:0 0 24px rgba(219,181,119,.4);
+  background:radial-gradient(circle,rgba(187,143,77,.28),rgba(49,40,28,.3) 52%,rgba(16,16,15,.72) 70%);
+  box-shadow:0 0 0 9px rgba(190,148,88,.035),0 0 0 21px rgba(190,148,88,.025),0 0 40px rgba(170,128,68,.13),inset 0 0 22px rgba(210,172,112,.18);
+}
+.hero-card h2 { letter-spacing: -.3px; }
+.hero-copy .tag { color: #d7b782; }
+.stat-card { min-height: 112px; }
+@media (max-width: 850px) {
+  .chat-layout { height:100%; }
+  .chat-panel { min-height: 0; }
+  .message { max-width: 94%; }
+  .chat-compose .btn { min-width: 92px; }
+}
