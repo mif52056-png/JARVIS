@@ -507,13 +507,13 @@ renderer_path.write_text(renderer, encoding="utf-8")
 # --- Update visible documentation and release version.
 package_path = ROOT / "package.json"
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.6.0"
+package["version"] = "1.6.1"
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 readme_path = ROOT / "README.md"
 if readme_path.exists():
     readme = readme_path.read_text(encoding="utf-8")
-    readme = readme.replace("# JARVIS Desktop 1.5.3", "# JARVIS Desktop 1.6.0")
+    readme = readme.replace("# JARVIS Desktop 1.5.3", "# JARVIS Desktop 1.6.1")
     readme = readme.replace(
         "- Офлайн-синтез русского мужского голоса через Piper TTS, модель ru_RU-ruslan-medium.",
         "- Облачная выразительная озвучка через Microsoft MAI Voice 2.1 Flash (русский мужской Lev и британский английский Harry) при наличии собственного Azure Speech key; при отсутствии ключа или сбое сервиса автоматически используется офлайн Piper ru_RU-ruslan-medium."
@@ -526,7 +526,7 @@ if readme_path.exists():
         "- Офлайн-распознавание русской речи через Vosk.",
         "- Офлайн-распознавание русской и английской речи через Vosk с выбором результата по уверенности распознавания и языку."
     )
-    readme = readme.replace("JARVIS-Setup-1.5.3-x64.exe", "JARVIS-Setup-1.6.0-x64.exe")
+    readme = readme.replace("JARVIS-Setup-1.5.3-x64.exe", "JARVIS-Setup-1.6.1-x64.exe")
     readme += "\n\n## Microsoft MAI Voice\n\nВ настройках включите Microsoft MAI Voice 2.1 Flash, укажите ключ Azure Speech и регион (по умолчанию West Europe). Для этого нужен собственный ресурс Azure Speech. Русская речь использует мужской голос Lev, английская — британский Harry. Ключ шифруется через защищённое хранилище Windows. При отсутствии ключа или недоступности Azure JARVIS автоматически возвращается к локальному Piper. В облако передаётся только текст ответа для озвучивания, не аудио микрофона.\n"
     readme_path.write_text(readme, encoding="utf-8")
 
@@ -534,7 +534,7 @@ if readme_path.exists():
 notices_path = ROOT / "THIRD_PARTY_NOTICES.md"
 if notices_path.exists():
     notices = notices_path.read_text(encoding="utf-8")
-    notices = notices.replace("JARVIS Desktop 1.5.3", "JARVIS Desktop 1.6.0")
+    notices = notices.replace("JARVIS Desktop 1.5.3", "JARVIS Desktop 1.6.1")
     notices_path.write_text(notices, encoding="utf-8")
 
 # Build-time assertions: fail instead of shipping a partial patch.
@@ -542,8 +542,11 @@ assert r"folder)\\s+" not in main
 assert "folderCloseMatch" in main and "Shell.Application" in main
 assert "ru-RU-Lev:MAI-Voice-2.1-Flash" in main
 assert "getMicrosoftSpeechKey" in main and "voice:cloud-settings:save" in main
+assert "'-Command', '-'" in main
+assert "-EncodedCommand" not in main
+assert "default-browser" in main
 assert "getCloudSpeechSettings" in preload and "saveCloudSpeechSettings" in preload
 assert "voiceAudioQueue" in renderer and "cloudSpeechEnabled" in renderer
 assert "avg_conf" not in renderer
-assert package["version"] == "1.6.0"
-print("Applied JARVIS 1.6.0: robust app/folder commands, language-confidence speech routing, Microsoft MAI Voice with encrypted key storage and Piper fallback.")
+assert package["version"] == "1.6.1"
+print("Applied JARVIS 1.6.1: robust app/folder commands, language-confidence speech routing, Microsoft MAI Voice with encrypted key storage and Piper fallback.")
