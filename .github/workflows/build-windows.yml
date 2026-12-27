@@ -55,11 +55,17 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Applying no-API search fallback failed." }
 
 
+      - name: Apply reliability, Windows folder commands, and Microsoft MAI voice
+        shell: pwsh
+        run: |
+          python .github/scripts/apply_quality_patch.py
+          if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS 1.6.0 quality patch failed." }
+
       - name: Verify release version
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.5.3") { throw "Expected JARVIS 1.5.3 package, got $($package.version)." }
+          if ($package.version -ne "1.6.0") { throw "Expected JARVIS 1.6.0 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -134,7 +140,7 @@ jobs:
       - name: Validate Python voice module
         shell: pwsh
         run: |
-          python -m py_compile scripts/voice_agent.py .github/scripts/apply_voice_patch.py .github/scripts/apply_offline_features.py
+          python -m py_compile scripts/voice_agent.py .github/scripts/apply_voice_patch.py .github/scripts/apply_offline_features.py .github/scripts/apply_quality_patch.py
           if ($LASTEXITCODE -ne 0) { throw "Python voice module validation failed." }
 
       - name: Check JavaScript syntax
@@ -178,8 +184,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --model-en "$voiceRoot/model/vosk-model-small-en-us-0.15" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.3-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.3-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.6.0-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.6.0-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
