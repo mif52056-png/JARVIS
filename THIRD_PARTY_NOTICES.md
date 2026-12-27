@@ -1,4 +1,4 @@
-# Third-party notices — JARVIS 1.4.0
+# Third-party notices — JARVIS 1.5.0
 
 ## Vosk speech recognition engine
 - Package: vosk 0.3.45
@@ -42,5 +42,6 @@
 - Microphone audio is processed locally by Vosk.
 - Text-to-speech is performed locally by Piper. Internet access is not needed to listen or speak.
 - No microphone recording or assistant reply text is sent to a cloud speech service.
-- The microphone remains active only while JARVIS is running and the “Always listen for ‘Jarvis’” setting is enabled.
+- The microphone remains active only while JARVIS is running, explicit in-app consent has been given, and the “Always listen for ‘Jarvis’” setting is enabled.
+- JARVIS requests microphone access through Electron's media permission flow and enumerates available recording devices. Windows' global desktop-app microphone setting may also need to be enabled.
 - Voice models are copied to an ASCII-only Windows path under ProgramData or the Public profile when required. This avoids native-library problems with non-ASCII Windows user-profile paths.

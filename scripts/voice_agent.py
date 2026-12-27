@@ -198,6 +198,84 @@ def prepare_model_paths(vosk_source: Path, piper_source: Path) -> tuple[Path, Pa
     return vosk_path, piper_path
 
 
+
+
+def enumerate_input_devices():
+    """Enumerate all input endpoints exposed by Windows/PortAudio."""
+    try:
+        raw_devices = list(sd.query_devices())
+        host_apis = list(sd.query_hostapis())
+    except Exception as exc:
+        raise RuntimeError("Не удалось получить список аудиоустройств Windows: " + str(exc)[:350]) from exc
+
+    try:
+        default_index = int(sd.default.device[0])
+    except Exception:
+        default_index = -1
+
+    devices = []
+    counts = {}
+    default_key = ""
+    for index, info in enumerate(raw_devices):
+        channels = int(info.get("max_input_channels", 0) or 0)
+        if channels < 1:
+            continue
+        host_index = int(info.get("hostapi", -1))
+        host_name = str(host_apis[host_index].get("name", "Audio")) if 0 <= host_index < len(host_apis) else "Audio"
+        name = str(info.get("name") or f"Микрофон {index}")
+        base = f"{host_name}::{name}"
+        counts[base] = counts.get(base, 0) + 1
+        key = base if counts[base] == 1 else f"{base}::{counts[base]}"
+        entry = {
+            "index": index,
+            "key": key,
+            "name": name,
+            "hostApi": host_name,
+            "channels": channels,
+            "defaultSampleRate": int(float(info.get("default_samplerate") or 16000)),
+            "isDefault": index == default_index,
+        }
+        devices.append(entry)
+        if index == default_index:
+            default_key = key
+
+    if not default_key and devices:
+        default_key = devices[0]["key"]
+    emit({"type": "devices", "devices": devices, "defaultKey": default_key})
+    if not devices:
+        raise RuntimeError("Windows не обнаружила ни одного устройства записи. Подключите микрофон и проверьте Параметры → Система → Звук → Ввод.")
+    return devices
+
+
+def choose_input_device(devices, selected_key):
+    selected = next((d for d in devices if selected_key and d["key"] == selected_key), None)
+    if selected is None:
+        selected = next((d for d in devices if d["isDefault"]), devices[0])
+        if selected_key:
+            emit({
+                "type": "status",
+                "state": "starting",
+                "message": "Сохранённый микрофон больше не найден. Использую устройство по умолчанию: " + selected["name"],
+            })
+
+    rates = [16000, 22050, 24000, 32000, 44100, 48000, int(selected["defaultSampleRate"] or 16000)]
+    tested = set()
+    for rate in rates:
+        if rate in tested:
+            continue
+        tested.add(rate)
+        try:
+            sd.check_input_settings(device=selected["index"], channels=1, dtype="int16", samplerate=rate)
+            return selected, rate
+        except Exception:
+            pass
+
+    raise RuntimeError(
+        "Микрофон «" + selected["name"] + "» найден, но не поддерживает проверенные форматы записи. "
+        "Выберите другое устройство в настройках JARVIS или Windows."
+    )
+
+
 def audio_callback(indata, frames, time_info, status) -> None:
     if not running.is_set() or speaking.is_set():
         return
@@ -294,6 +372,7 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True, help="Russian Vosk model directory")
     parser.add_argument("--tts-model", required=True, help="Piper ONNX voice model")
+    parser.add_argument("--device-key", default="", help="Selected Windows microphone key")
     parser.add_argument("--self-test", action="store_true", help="Load both offline speech models and synthesize a sample")
     args = parser.parse_args()
 
@@ -312,14 +391,13 @@ def main() -> int:
         vosk_path, piper_path = prepare_model_paths(vosk_source, piper_source)
         memory = available_memory_mb()
 
-        # The user's PC showed 94% RAM usage. Fail clearly before Vosk emits
-        # the opaque "Failed to create a model" message from its native library.
-        if not args.self_test and memory is not None and memory < 768:
-            raise RuntimeError(
-                "Для запуска постоянного распознавания желательно не менее 768 МБ свободной RAM. "
-                + f"Сейчас доступно около {memory} МБ. Закройте браузер, игры и тяжёлые программы, "
-                "затем перезапустите JARVIS."
-            )
+        # No arbitrary 768 MB cutoff. Try the small Vosk model and report its real allocation error.
+        if not args.self_test and memory is not None and memory < 500:
+            emit({
+                "type": "warning",
+                "message": f"Свободно только {memory} МБ RAM. Попробую запустить голосовой модуль; если памяти действительно не хватит, покажу точную ошибку.",
+                "availableMemoryMb": memory,
+            })
 
         SetLogLevel(-1)
         emit({
@@ -354,20 +432,8 @@ def main() -> int:
             })
             return 0
 
-        try:
-            device = sd.query_devices(kind="input")
-        except Exception as exc:
-            raise RuntimeError(
-                "Модель распознавания загружена, но Windows не предоставила микрофон. "
-                "Разрешите доступ в Параметры → Конфиденциальность и безопасность → Микрофон."
-            ) from exc
-
-        sample_rate = 16000
-        try:
-            sd.check_input_settings(device=None, channels=1, dtype="int16", samplerate=sample_rate)
-        except Exception:
-            sample_rate = int(device.get("default_samplerate") or 16000)
-            sd.check_input_settings(device=None, channels=1, dtype="int16", samplerate=sample_rate)
+        devices = enumerate_input_devices()
+        device, sample_rate = choose_input_device(devices, args.device_key)
 
         recognizer = KaldiRecognizer(model, sample_rate)
         recognizer.SetWords(False)
@@ -381,7 +447,7 @@ def main() -> int:
         stream = sd.RawInputStream(
             samplerate=sample_rate,
             blocksize=max(1024, int(sample_rate / 4)),
-            device=None,
+            device=device["index"],
             dtype="int16",
             channels=1,
             callback=audio_callback,
@@ -391,7 +457,9 @@ def main() -> int:
                 "type": "ready",
                 "message": "Офлайн-микрофон активен. Скажите «Джарвис» и команду.",
                 "sampleRate": sample_rate,
-                "device": device.get("name", "Микрофон по умолчанию"),
+                "device": device["name"],
+                "deviceKey": device["key"],
+                "hostApi": device["hostApi"],
                 "voice": "Piper ru_RU-denis-medium",
                 "offline": True,
                 "availableMemoryMb": memory,
@@ -420,6 +488,7 @@ def main() -> int:
         running.clear()
         emit({
             "type": "error",
+            "category": "microphone" if any(word in str(exc).lower() for word in ("микрофон", "устройств записи", "аудиоустройств")) else "voice",
             "message": "Голосовой модуль не смог запуститься: " + str(exc)[:700],
             "hint": (
                 "Проверьте доступ к микрофону Windows. Модель копируется в ASCII-папку "

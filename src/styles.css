@@ -277,3 +277,29 @@ body {
   .message { max-width: 94%; }
   .chat-compose .btn { min-width: 92px; }
 }
+
+
+/* First-run microphone consent dialog */
+.mic-dialog-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  padding: 22px; background: rgba(0,0,0,.72); backdrop-filter: blur(8px);
+}
+.mic-dialog {
+  width: min(460px, 100%); padding: 28px; border-radius: 12px;
+  border: 1px solid rgba(205,168,108,.4);
+  background: linear-gradient(145deg,#24221e,#111211);
+  box-shadow: 0 28px 90px rgba(0,0,0,.7), 0 0 55px rgba(173,132,71,.1);
+}
+.mic-dialog-symbol {
+  width: 50px; height: 50px; display:grid; place-items:center;
+  border-radius: 50%; border:1px solid #c6a06a; color:#e4c28b;
+  font-size:25px; margin-bottom:18px; box-shadow:0 0 25px rgba(194,155,92,.16);
+}
+.mic-dialog h2 { margin:9px 0 10px; font-size:20px; font-weight:600; color:#f1ece3; }
+.mic-dialog p { margin:0 0 14px; color:#baad9a; font-size:11px; line-height:1.75; }
+.mic-dialog-error { padding:10px 12px; border:1px solid rgba(207,128,116,.36); border-radius:6px; background:rgba(207,128,116,.08); color:#e6b2a8; font-size:10px; line-height:1.6; margin-bottom:14px; }
+.mic-dialog-actions { display:grid; gap:9px; margin:18px 0 14px; }
+.mic-dialog-actions .btn { min-height:42px; }
+.mic-dialog-later { border:0; background:transparent; color:#9e927f; font-size:10px; padding:7px; }
+.mic-dialog-later:hover { color:#eee2cf; }
+.mic-dialog small { display:block; font-size:9px; line-height:1.65; color:#8d806d; }

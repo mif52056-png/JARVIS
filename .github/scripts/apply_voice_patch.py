@@ -19,23 +19,40 @@ preload = preload_path.read_text(encoding="utf-8")
 main = replace_once(
     main,
     "const { spawn } = require('node:child_process');",
-    "const { spawn } = require('node:child_process');\nconst readline = require('node:readline');\napp.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');",
+    "const { spawn } = require('node:child_process');\nconst readline = require('node:readline');\nconst electronSession = require('electron').session;\nconst electronShell = require('electron').shell;\napp.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');",
     "imports and audio autoplay policy",
 )
 main = replace_once(
     main,
     "let store;",
-    "let store;\nlet voiceAgentProcess;\nlet voiceAgentRestartTimer;\nlet voiceAgentRestartAttempts = 0;\nlet voiceAgentStopping = false;\nlet appIsQuitting = false;",
+    "let store;\nlet voiceAgentProcess;\nlet voiceAgentRestartTimer;\nlet voiceAgentRestartAttempts = 0;\nlet voiceAgentStopping = false;\nlet voiceAgentReportedError = false;\nlet appIsQuitting = false;",
     "voice runtime state",
 )
 main = replace_once(
     main,
     "    voiceOutput: true,\n    soundEffects: false",
-    "    voiceOutput: true,\n    alwaysListening: true,\n    soundEffects: false",
+    "    voiceOutput: true,\n    alwaysListening: true,\n    voiceConsent: false,\n    microphoneDeviceKey: '',\n    soundEffects: false",
     "default voice settings",
 )
 
 voice_main = r'''
+function installVoicePermissionHandlers() {
+  const ses = electronSession.defaultSession;
+  const isTrustedWindow = (webContents) => Boolean(
+    mainWindow && !mainWindow.isDestroyed() &&
+    webContents && webContents.id === mainWindow.webContents.id &&
+    String(webContents.getURL() || '').startsWith('file://')
+  );
+  ses.setPermissionCheckHandler((webContents, permission) => {
+    return permission === 'media' && isTrustedWindow(webContents);
+  });
+  ses.setPermissionRequestHandler((webContents, permission, callback, details) => {
+    const mediaTypes = details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
+    const audioOnly = mediaTypes.includes('audio') && !mediaTypes.includes('video');
+    callback(permission === 'media' && audioOnly && isTrustedWindow(webContents));
+  });
+}
+
 function emitVoiceEvent(payload) {
   if (!mainWindow || mainWindow.isDestroyed()) return;
   mainWindow.webContents.send('voice:event', payload);
@@ -76,29 +93,35 @@ function stopVoiceAgent() {
 
 function startVoiceAgent() {
   if (process.platform !== 'win32') {
-    emitVoiceEvent({ type: 'error', message: 'Постоянный голосовой режим пока поддерживается в этой сборке только на Windows.' });
+    emitVoiceEvent({ type: 'error', message: 'Голосовой режим в этой сборке поддерживается на Windows.' });
     return false;
   }
-  if (store && store.settings && store.settings.alwaysListening === false) {
+  if (store?.settings?.alwaysListening === false) {
     emitVoiceEvent({ type: 'status', state: 'disabled', message: 'Голосовой режим выключен в настройках.' });
+    return false;
+  }
+  if (store?.settings?.voiceConsent !== true) {
+    emitVoiceEvent({ type: 'status', state: 'permission', message: 'Сначала разрешите JARVIS использовать микрофон.' });
     return false;
   }
   if (voiceAgentProcess && !voiceAgentProcess.killed) return true;
 
   const paths = getVoiceRuntimePaths();
   if (!fs.existsSync(paths.executable) || !fs.existsSync(paths.model) || !fs.existsSync(paths.ttsModel)) {
-    emitVoiceEvent({
-      type: 'error',
-      message: 'Не найдены встроенные файлы автономного голосового модуля. Переустановите JARVIS из последней сборки.'
-    });
+    emitVoiceEvent({ type: 'error', message: 'Не найдены встроенные файлы автономного голосового модуля. Переустановите JARVIS.' });
     return false;
   }
 
   voiceAgentStopping = false;
-  emitVoiceEvent({ type: 'status', state: 'starting', message: 'Запускаю локальное распознавание речи...' });
+  voiceAgentReportedError = false;
+  emitVoiceEvent({ type: 'status', state: 'starting', message: 'Подключаю микрофон и загружаю автономный голос...' });
 
   try {
-    const child = spawn(paths.executable, ['--model', paths.model, '--tts-model', paths.ttsModel], {
+    const args = ['--model', paths.model, '--tts-model', paths.ttsModel];
+    const deviceKey = String(store.settings.microphoneDeviceKey || '');
+    if (deviceKey) args.push('--device-key', deviceKey);
+
+    const child = spawn(paths.executable, args, {
       cwd: path.dirname(paths.executable),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -111,21 +134,20 @@ function startVoiceAgent() {
       try {
         const payload = JSON.parse(line);
         if (payload.type === 'ready') voiceAgentRestartAttempts = 0;
+        if (payload.type === 'error') voiceAgentReportedError = true;
         emitVoiceEvent(payload);
       } catch (error) {
         console.warn('[JARVIS voice] Некорректная строка голосового модуля:', error.message);
       }
     });
-
     child.stderr.on('data', (chunk) => {
       const message = String(chunk || '').trim();
       if (message) console.warn('[JARVIS voice]', message.slice(0, 500));
     });
-
     child.on('error', (error) => {
+      voiceAgentReportedError = true;
       emitVoiceEvent({ type: 'error', message: 'Не удалось запустить голосовой модуль: ' + error.message });
     });
-
     child.on('exit', (code) => {
       output.close();
       if (voiceAgentProcess === child) voiceAgentProcess = null;
@@ -135,31 +157,35 @@ function startVoiceAgent() {
       }
       if (voiceAgentStopping) {
         voiceAgentStopping = false;
-        if (store && store.settings && store.settings.alwaysListening !== false) {
+        if (store?.settings?.alwaysListening !== false && store?.settings?.voiceConsent === true) {
           voiceAgentRestartTimer = setTimeout(() => {
             voiceAgentRestartTimer = null;
             startVoiceAgent();
-          }, 400);
+          }, 500);
           if (typeof voiceAgentRestartTimer.unref === 'function') voiceAgentRestartTimer.unref();
         }
         return;
       }
-      emitVoiceEvent({
-        type: 'error',
-        message: 'Голосовой модуль остановился (код ' + code + '). Проверяю возможность перезапуска.'
-      });
-      if (store && store.settings && store.settings.alwaysListening !== false && voiceAgentRestartAttempts < 3) {
+      if (voiceAgentReportedError || code === 3) {
+        voiceAgentReportedError = false;
+        emitVoiceEvent({ type: 'status', state: 'error', message: 'Голосовой модуль остановлен. Устраните причину ошибки и нажмите «Повторить».' });
+        return;
+      }
+      if (store?.settings?.alwaysListening !== false && store?.settings?.voiceConsent === true && voiceAgentRestartAttempts < 2) {
         voiceAgentRestartAttempts += 1;
         voiceAgentRestartTimer = setTimeout(() => {
           voiceAgentRestartTimer = null;
           startVoiceAgent();
-        }, 4000);
+        }, 5000);
         if (typeof voiceAgentRestartTimer.unref === 'function') voiceAgentRestartTimer.unref();
+      } else {
+        emitVoiceEvent({ type: 'status', state: 'error', message: 'Голосовой модуль завершил работу (код ' + code + ').' });
       }
     });
     return true;
   } catch (error) {
     voiceAgentProcess = null;
+    voiceAgentReportedError = true;
     emitVoiceEvent({ type: 'error', message: 'Ошибка запуска микрофона: ' + error.message });
     return false;
   }
@@ -170,8 +196,8 @@ function speakWithVoiceAgent(rawText) {
   writeVoiceAgentCommand({ type: 'speak', text });
   return true;
 }
-'''
-main = replace_once(main, "function createWindow() {", voice_main + "\nfunction createWindow() {", "voice runtime functions")
+
+main = replace_once(main, "function createWindow() {", voice_main + "\nfunction createWindow() {\n  installVoicePermissionHandlers();", "voice runtime functions and mic permission handlers")
 main = replace_once(
     main,
     "backgroundColor: '#070b12',",
@@ -181,7 +207,7 @@ main = replace_once(
 main = replace_once(
     main,
     "  mainWindow.once('ready-to-show', () => mainWindow.show());",
-    "  mainWindow.once('ready-to-show', () => {\n    mainWindow.show();\n    if (store?.settings?.alwaysListening !== false) startVoiceAgent();\n  });",
+    "  mainWindow.once('ready-to-show', () => mainWindow.show());",
     "automatic microphone startup",
 )
 
@@ -189,6 +215,10 @@ voice_ipc = r'''
 ipcMain.handle('voice:start', (event) => {
   assertTrusted(event);
   return { started: startVoiceAgent() };
+});
+ipcMain.handle('voice:open-settings', (event) => {
+  assertTrusted(event);
+  return electronShell.openExternal('ms-settings:privacy-microphone');
 });
 ipcMain.handle('voice:stop', (event) => {
   assertTrusted(event);
@@ -213,13 +243,13 @@ main = replace_once(main, "ipcMain.handle('app:bootstrap'", voice_ipc + "\nipcMa
 main = replace_once(
     main,
     "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), soundEffects: Boolean(incoming.soundEffects) };",
-    "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), alwaysListening: incoming.alwaysListening === undefined ? store.settings.alwaysListening !== false : Boolean(incoming.alwaysListening), soundEffects: Boolean(incoming.soundEffects) };",
+    "  store.settings = { ...store.settings, assistantName, displayName, endpoint, model, voiceOutput: Boolean(incoming.voiceOutput), alwaysListening: incoming.alwaysListening === undefined ? store.settings.alwaysListening !== false : Boolean(incoming.alwaysListening), voiceConsent: incoming.voiceConsent === true ? true : store.settings.voiceConsent === true, microphoneDeviceKey: incoming.microphoneDeviceKey === undefined ? (store.settings.microphoneDeviceKey || '') : cleanText(incoming.microphoneDeviceKey, 240), soundEffects: Boolean(incoming.soundEffects) };",
     "save always-listening preference",
 )
 main = replace_once(
     main,
     "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';",
-    "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';\n  if (store.settings.alwaysListening) startVoiceAgent(); else stopVoiceAgent();",
+    "  if (incoming.clearApiKey === true) store.encryptedApiKey = '';\n  if (store.settings.alwaysListening && store.settings.voiceConsent === true) {\n    if (voiceAgentProcess) stopVoiceAgent(); else startVoiceAgent();\n  } else {\n    stopVoiceAgent();\n  }",
     "apply voice preference immediately",
 )
 main = replace_once(
@@ -234,6 +264,7 @@ preload = replace_once(
     "  setTheme: (theme) => ipcRenderer.invoke('system:theme', theme)\n",
     "  setTheme: (theme) => ipcRenderer.invoke('system:theme', theme),\n"
     "  startVoice: () => ipcRenderer.invoke('voice:start'),\n"
+    "  openMicrophoneSettings: () => ipcRenderer.invoke('voice:open-settings'),\n"
     "  stopVoice: () => ipcRenderer.invoke('voice:stop'),\n"
     "  speakText: (text) => ipcRenderer.invoke('voice:speak', text),\n"
     "  voiceSpeechFinished: () => ipcRenderer.send('voice:speech-finished'),\n"
@@ -248,7 +279,7 @@ preload = replace_once(
 
 # Keep all user data and the original files. Only upgrade the application manifest.
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.4.0"
+package["version"] = "1.5.0"
 build = package.setdefault("build", {})
 resources = build.setdefault("extraResources", [])
 voice_resource = {
@@ -269,4 +300,4 @@ assert "voice:event" in main
 assert "alwaysListening" in main
 assert "onVoiceEvent" in preload
 assert any(x.get("to") == "voice" for x in resources)
-print("Applied JARVIS 1.4.0 voice patch. Always-on offline Russian recognition and offline Piper speech are enabled.")
+print("Applied JARVIS 1.5.0 microphone consent, Windows media permissions, selected input device and offline voice.")

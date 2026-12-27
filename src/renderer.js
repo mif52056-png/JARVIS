@@ -2,7 +2,7 @@
   'use strict';
   const api = window.jarvis;
   const $ = (selector, root = document) => root.querySelector(selector);
-  const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, pendingSpeechText: '', voiceOff: null, voiceState: 'starting' };
+  const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, pendingSpeechText: '', voiceOff: null, voiceState: 'starting', microphoneDevices: [] };
   const pageMeta = {
     home: ['CONTROL CENTER / OVERVIEW', 'Панель управления'],
     chat: ['ARTIFICIAL INTELLIGENCE / CHAT', 'ИИ-ассистент'],
@@ -98,7 +98,12 @@
   }
   function renderSettings() {
     const s = (state.data && state.data.settings) || {};
-    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><label class="checkbox-field"><input type="checkbox" name="alwaysListening" ' + (s.alwaysListening !== false ? 'checked' : '') + '> Всегда слушать слово активации «Джарвис», пока приложение открыто</label><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput !== false ? 'checked' : '') + '> Отвечать автономным русским мужским голосом Piper</label><p class="voice-privacy-note">Распознавание речи и озвучивание ответов работают локально на компьютере. Интернет и API-ключ для голоса не требуются.</p><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
+    const micOptions = '<option value="">Системный микрофон по умолчанию</option>' +
+      (state.microphoneDevices || []).map(device =>
+        '<option value="' + esc(device.key) + '" ' + (device.key === s.microphoneDeviceKey ? 'selected' : '') + '>' +
+        esc(device.name) + ' · ' + esc(device.hostApi) + (device.isDefault ? ' · по умолчанию' : '') + '</option>'
+      ).join('');
+    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><div class="field"><label>Микрофон на этом компьютере</label><select name="microphoneDeviceKey" id="microphone-device-select">' + micOptions + '</select><small style="color:#9e907a;font-size:9px">JARVIS перечисляет все найденные устройства записи. Если выбранный микрофон отключат, будет использовано устройство Windows по умолчанию.</small></div><label class="checkbox-field"><input type="checkbox" name="alwaysListening" ' + (s.alwaysListening !== false ? 'checked' : '') + '> Всегда слушать слово активации «Джарвис», пока приложение открыто</label><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput !== false ? 'checked' : '') + '> Отвечать автономным русским мужским голосом Piper</label><p class="voice-privacy-note">Распознавание речи и озвучивание ответов работают локально на компьютере. Интернет и API-ключ для голоса не требуются.</p><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
   }
   function render() {
     const content = $('#content');
@@ -132,28 +137,16 @@
     const label = $('#voice-status-text', chip);
     if (label) label.textContent = message || voiceStatusLabel(state.voiceState);
   }
-  function fallbackSpeak(text) {
-    if (!('speechSynthesis' in window)) return;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 3000));
-    utterance.lang = 'ru-RU';
-    utterance.rate = 0.92;
-    utterance.pitch = 0.82;
-    utterance.onend = () => {
-      if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
-      state.pendingSpeechText = '';
-      setVoiceStatus('listening', voiceStatusLabel('listening'));
-    };
-    window.speechSynthesis.speak(utterance);
-  }
   function speak(text) {
     const value = String(text || '').trim().slice(0, 1800);
     if (!value || !api || !state.data || !state.data.settings || state.data.settings.voiceOutput === false) return;
     state.pendingSpeechText = value;
     setVoiceStatus('speaking', voiceStatusLabel('speaking'));
     api.speakText(value).catch(error => {
-      toast('Автономный голос не запустился: ' + (error.message || 'ошибка'), true);
-      fallbackSpeak(value);
+      if (api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      state.pendingSpeechText = '';
+      setVoiceStatus('error', 'ОШИБКА АВТОНОМНОГО ГОЛОСА');
+      toast('Piper не смог произнести ответ: ' + (error.message || 'ошибка'), true);
     });
   }
   function finishSpeechPlayback() {
@@ -173,15 +166,18 @@
     try { audio.preservesPitch = false; audio.playbackRate = 0.96; } catch (_) {}
     audio.onended = finishSpeechPlayback;
     audio.onerror = () => {
-      const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
       state.voiceAudio = null;
-      toast('Не удалось воспроизвести автономный голос; использую резервный голос Windows.', true);
-      fallbackSpeak(fallbackText);
+      state.pendingSpeechText = '';
+      if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      setVoiceStatus('error', 'ОШИБКА ВОСПРОИЗВЕДЕНИЯ PIPER');
+      toast('Не удалось воспроизвести WAV Piper. Системный голос Windows не подменяет его.', true);
     };
     audio.play().catch(error => {
-      const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
       state.voiceAudio = null;
-      fallbackSpeak(fallbackText);
+      state.pendingSpeechText = '';
+      if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      setVoiceStatus('error', 'ОШИБКА ВОСПРОИЗВЕДЕНИЯ PIPER');
+      toast('Ошибка воспроизведения Piper: ' + (error.message || 'аудио недоступно'), true);
     });
   }
   function sendVoiceCommand(command) {
@@ -222,8 +218,21 @@
       setVoiceStatus('listening', voiceStatusLabel('listening'));
       return;
     }
+    if (event.type === 'devices') {
+      state.microphoneDevices = Array.isArray(event.devices) ? event.devices : [];
+      if (state.page === 'settings') render();
+      if (!state.microphoneDevices.length) {
+        setVoiceStatus('error', 'МИКРОФОНЫ НЕ НАЙДЕНЫ');
+        showMicrophoneDialog('Windows не обнаружила устройства записи. Подключите микрофон и проверьте настройки звука.');
+      }
+      return;
+    }
+    if (event.type === 'warning') {
+      toast(event.message || 'Мало свободной оперативной памяти.', true);
+      return;
+    }
     if (event.type === 'status') {
-      const next = event.state === 'disabled' ? 'disabled' : 'starting';
+      const next = event.state === 'disabled' ? 'disabled' : (event.state === 'error' || event.state === 'permission') ? 'error' : 'starting';
       setVoiceStatus(next, event.message || voiceStatusLabel(next));
       return;
     }
@@ -236,21 +245,110 @@
       return;
     }
     if (event.type === 'tts_error') {
-      setVoiceStatus('speaking', 'РЕЗЕРВНЫЙ ОФЛАЙН-ГОЛОС WINDOWS');
-      fallbackSpeak(state.pendingSpeechText || 'Извините, голосовой ответ сейчас недоступен.');
-      toast(event.message || 'Автономный голос временно недоступен.', true);
+      setVoiceStatus('error', 'ОШИБКА АВТОНОМНОГО ГОЛОСА');
+      state.pendingSpeechText = '';
+      if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      toast(event.message || 'Piper не смог синтезировать голос. Windows SAPI не подменяет его.', true);
       return;
     }
     if (event.type === 'error') {
       setVoiceStatus('error', voiceStatusLabel('error'));
-      toast(event.message || 'Не удалось запустить микрофон.', true);
+      if (event.category === 'microphone') {
+        showMicrophoneDialog(event.message || 'Windows не предоставила доступ к микрофону.');
+      } else {
+        toast(event.message || 'Не удалось запустить голосовой модуль.', true);
+      }
     }
   }
 
+  function hideMicrophoneDialog() {
+    const dialog = $('#mic-permission-dialog');
+    if (dialog) dialog.remove();
+  }
+  function showMicrophoneDialog(errorText) {
+    hideMicrophoneDialog();
+    const dialog = document.createElement('div');
+    dialog.id = 'mic-permission-dialog';
+    dialog.className = 'mic-dialog-backdrop';
+    dialog.innerHTML =
+      '<section class="mic-dialog" role="dialog" aria-modal="true" aria-labelledby="mic-dialog-title">' +
+        '<div class="mic-dialog-symbol">◖</div>' +
+        '<div class="tag">JARVIS VOICE ACCESS</div>' +
+        '<h2 id="mic-dialog-title">Разрешить JARVIS использовать микрофон?</h2>' +
+        '<p>Микрофон работает только пока JARVIS открыт и постоянное прослушивание включено. Распознавание выполняется локально на компьютере.</p>' +
+        (errorText ? '<div class="mic-dialog-error">' + esc(errorText) + '</div>' : '') +
+        '<div class="mic-dialog-actions">' +
+          '<button class="btn primary" data-action="allow-microphone">Разрешить доступ</button>' +
+          '<button class="btn ghost" data-action="open-mic-settings">Открыть разрешения Windows</button>' +
+          '<button class="mic-dialog-later" data-action="dismiss-mic-dialog">Позже</button>' +
+        '</div>' +
+        '<small>Обычные Windows EXE-приложения используют общий переключатель «Разрешить классическим приложениям доступ к микрофону». Если доступ заблокирован, откройте настройки Windows.</small>' +
+      '</section>';
+    document.body.appendChild(dialog);
+  }
+  async function requestMicrophoneAndStart() {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      setVoiceStatus('error', 'НЕТ ДОСТУПА К МИКРОФОНУ');
+      showMicrophoneDialog('Electron не предоставил доступ к микрофону. Перезапустите JARVIS и проверьте настройки Windows.');
+      return false;
+    }
+    setVoiceStatus('starting', 'ПРОВЕРЯЮ МИКРОФОН...');
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+      });
+      const browserDevices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      const inputCount = browserDevices.filter(device => device.kind === 'audioinput').length;
+      // Release Chromium's test stream before the native Windows audio helper opens the mic.
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+
+      const current = state.data.settings || {};
+      if (current.voiceConsent !== true) {
+        state.data.settings = await api.saveSettings({ ...current, voiceConsent: true });
+      }
+      hideMicrophoneDialog();
+      const result = await api.startVoice();
+      if (!result || result.started !== true) {
+        setVoiceStatus('error', 'НЕ УДАЛОСЬ ЗАПУСТИТЬ ГОЛОС');
+        toast('JARVIS получил разрешение, но голосовой модуль не запустился. Смотрите подробную ошибку.', true);
+        return false;
+      }
+      if (!inputCount) toast('Список микрофонов Chromium пуст. JARVIS дополнительно проверит аудиовходы Windows.', true);
+      return true;
+    } catch (error) {
+      if (stream) stream.getTracks().forEach(track => track.stop());
+      const message = error && error.name === 'NotAllowedError'
+        ? 'Windows заблокировала микрофон. Включите «Разрешить классическим приложениям доступ к микрофону».'
+        : error && error.name === 'NotFoundError'
+          ? 'Микрофон не найден. Подключите его и проверьте Windows → Система → Звук → Ввод.'
+          : error && error.name === 'NotReadableError'
+            ? 'Микрофон найден, но занят другой программой или недоступен драйверу.'
+            : (error && error.message) || 'Не удалось открыть микрофон.';
+      setVoiceStatus('error', 'ТРЕБУЕТСЯ ДОСТУП К МИКРОФОНУ');
+      showMicrophoneDialog(message);
+      return false;
+    }
+  }
+  async function initializeVoiceAccess() {
+    const settings = state.data && state.data.settings ? state.data.settings : {};
+    if (settings.alwaysListening === false) {
+      setVoiceStatus('disabled', 'ГОЛОСОВОЙ РЕЖИМ ВЫКЛЮЧЕН');
+      return;
+    }
+    if (settings.voiceConsent === true) {
+      await requestMicrophoneAndStart();
+    } else {
+      setVoiceStatus('error', 'ОЖИДАЕТСЯ РАЗРЕШЕНИЕ МИКРОФОНА');
+      showMicrophoneDialog('');
+    }
+  }
   async function refresh() {
     state.data = await api.bootstrap();
     updateCommon();
     render();
+    await initializeVoiceAccess();
   }
   async function sendMessage(text) {
     const value = String(text || '').trim();
@@ -285,6 +383,9 @@
     const id = el.dataset.id;
     if (action === 'minimize' || action === 'maximize' || action === 'close') return api.windowAction(action);
     if (action === 'open-chat') return go('chat');
+    if (action === 'allow-microphone') return requestMicrophoneAndStart();
+    if (action === 'open-mic-settings') return api.openMicrophoneSettings();
+    if (action === 'dismiss-mic-dialog') { hideMicrophoneDialog(); setVoiceStatus('disabled', 'МИКРОФОН НЕ ПОДКЛЮЧЁН'); return; }
     if (action === 'launch') { const result = await api.launchApp(name); toast(result || 'Команда выполнена.'); return; }
     if (action === 'open-site') { await api.openSite(name); toast('Открываю сайт.'); return; }
     if (action === 'open-downloads') { await api.openDownloads(); toast('Папка загрузок открыта.'); return; }
@@ -347,10 +448,20 @@
           apiKey: fd.get('apiKey') || '',
           voiceOutput: fd.get('voiceOutput') === 'on',
           alwaysListening: fd.get('alwaysListening') === 'on',
+          voiceConsent: state.data.settings.voiceConsent === true,
+          microphoneDeviceKey: fd.get('microphoneDeviceKey') || '',
           soundEffects: fd.get('soundEffects') === 'on'
         };
         state.data.settings = await api.saveSettings(settings);
-        render(); toast('Настройки сохранены.');
+        render();
+        if (settings.alwaysListening) {
+          if (settings.voiceConsent) await requestMicrophoneAndStart();
+          else showMicrophoneDialog('');
+        } else {
+          await api.stopVoice();
+          setVoiceStatus('disabled', 'ГОЛОСОВОЙ РЕЖИМ ВЫКЛЮЧЕН');
+        }
+        toast('Настройки сохранены.');
       }
     } catch (error) { toast(error.message || 'Ошибка сохранения.', true); }
   });
