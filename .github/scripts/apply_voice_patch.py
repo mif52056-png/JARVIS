@@ -76,6 +76,77 @@ function writeVoiceAgentCommand(command) {
   voiceAgentProcess.stdin.write(JSON.stringify(command) + '\n');
 }
 
+function startVoiceTts() {
+  if (process.platform !== 'win32' || voiceTtsProcess) return Boolean(voiceTtsProcess);
+  const paths = getVoiceRuntimePaths();
+  if (!fs.existsSync(paths.executable) || !fs.existsSync(paths.ttsModel)) {
+    emitVoiceEvent({ type: 'error', message: 'Не найдена встроенная модель автономного голоса Piper.' });
+    return false;
+  }
+  try {
+    const child = spawn(paths.executable, ['--model', paths.model, '--tts-model', paths.ttsModel, '--tts-only'], {
+      cwd: path.dirname(paths.executable),
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, PYTHONIOENCODING: 'utf-8' }
+    });
+    voiceTtsProcess = child;
+    voiceTtsReady = false;
+    const output = readline.createInterface({ input: child.stdout });
+    output.on('line', (line) => {
+      try {
+        const payload = JSON.parse(line);
+        if (payload.type === 'ready') {
+          voiceTtsReady = true;
+          const queued = voiceTtsPending.splice(0);
+          for (const text of queued) writeVoiceTtsCommand({ type: 'speak', text });
+        }
+        emitVoiceEvent(payload);
+      } catch (error) {
+        console.warn('[JARVIS Piper]', error.message);
+      }
+    });
+    child.stderr.on('data', chunk => {
+      const message = String(chunk || '').trim();
+      if (message) console.warn('[JARVIS Piper]', message.slice(0, 400));
+    });
+    child.on('error', error => {
+      voiceTtsReady = false;
+      emitVoiceEvent({ type: 'tts_error', message: 'Не удалось запустить автономный голос Piper: ' + error.message });
+    });
+    child.on('exit', code => {
+      output.close();
+      if (voiceTtsProcess === child) voiceTtsProcess = null;
+      voiceTtsReady = false;
+      if (!appIsQuitting && voiceTtsPending.length) {
+        emitVoiceEvent({ type: 'tts_error', message: 'Автономный голос Piper завершился (код ' + code + ').' });
+      }
+    });
+    return true;
+  } catch (error) {
+    voiceTtsProcess = null;
+    voiceTtsReady = false;
+    emitVoiceEvent({ type: 'tts_error', message: 'Ошибка запуска Piper: ' + error.message });
+    return false;
+  }
+}
+
+function writeVoiceTtsCommand(command) {
+  if (!voiceTtsProcess || voiceTtsProcess.killed || !voiceTtsProcess.stdin.writable) {
+    throw new Error('Автономный голос Piper ещё загружается.');
+  }
+  voiceTtsProcess.stdin.write(JSON.stringify(command) + '\\n');
+}
+
+function stopVoiceTts() {
+  const child = voiceTtsProcess;
+  voiceTtsReady = false;
+  voiceTtsPending = [];
+  if (!child) return;
+  try { if (child.stdin.writable) child.stdin.write(JSON.stringify({ type: 'stop' }) + '\\n'); } catch (_) {}
+  setTimeout(() => { if (voiceTtsProcess === child && !child.killed) child.kill(); }, 1200).unref?.();
+}
+
 function stopVoiceAgent() {
   if (voiceAgentRestartTimer) {
     clearTimeout(voiceAgentRestartTimer);
@@ -192,8 +263,14 @@ function startVoiceAgent() {
 }
 
 function speakWithVoiceAgent(rawText) {
-  const text = cleanText(rawText, 1800);
-  writeVoiceAgentCommand({ type: 'speak', text });
+  const text = String(rawText == null ? '' : rawText).trim().slice(0, 1800);
+  if (!text) return false;
+  if (voiceTtsReady) {
+    writeVoiceTtsCommand({ type: 'speak', text });
+  } else {
+    voiceTtsPending.push(text);
+    if (!startVoiceTts()) throw new Error('Не удалось запустить автономный голос Piper.');
+  }
   return true;
 }
 
@@ -208,7 +285,10 @@ main = replace_once(
 )
 main = replace_once(
     main,
-    "  mainWindow.once('ready-to-show', () => mainWindow.show());",
+    "  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    if (store?.settings?.voiceOutput !== false) startVoiceTts();
+  });",
     "  mainWindow.once('ready-to-show', () => mainWindow.show());",
     "automatic microphone startup",
 )
@@ -242,7 +322,8 @@ ipcMain.handle('voice:speak', (event, rawText) => {
 ipcMain.on('voice:speech-finished', (event) => {
   try {
     assertTrusted(event);
-    writeVoiceAgentCommand({ type: 'resume' });
+    if (voiceTtsProcess && !voiceTtsProcess.killed && voiceTtsProcess.stdin.writable) writeVoiceTtsCommand({ type: 'resume' });
+    if (voiceAgentProcess && !voiceAgentProcess.killed && voiceAgentProcess.stdin.writable) writeVoiceAgentCommand({ type: 'resume' });
   } catch (error) {
     console.warn('[JARVIS voice] Не удалось возобновить микрофон:', error.message);
   }
@@ -264,7 +345,7 @@ main = replace_once(
 main = replace_once(
     main,
     "app.on('before-quit', () => { if (store && dataFile) saveStore(); });",
-    "app.on('before-quit', () => { appIsQuitting = true; stopVoiceAgent(); if (store && dataFile) saveStore(); });",
+    "app.on('before-quit', () => { appIsQuitting = true; stopVoiceAgent(); stopVoiceTts(); if (store && dataFile) saveStore(); });",
     "stop voice runtime on quit",
 )
 
