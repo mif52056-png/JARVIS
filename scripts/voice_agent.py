@@ -125,7 +125,17 @@ def command_reader() -> None:
             break
 
 
+def configure_stdio() -> None:
+    # Node writes UTF-8 JSON to stdin and reads UTF-8 JSON from stdout on Windows.
+    for stream in (sys.stdin, sys.stdout):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError):
+            pass
+
+
 def main() -> int:
+    configure_stdio()
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", required=True)
     parser.add_argument("--voice", default=VOICE_NAME)
@@ -141,7 +151,11 @@ def main() -> int:
         SetLogLevel(-1)
         if args.self_test:
             Model(str(model_path))
-            device_count = len(sd.query_devices())
+            try:
+                device_count = len(sd.query_devices())
+            except Exception:
+                # CI runners may expose no physical audio device; import/driver loading is still tested.
+                device_count = -1
             emit({"type": "self_test_ok", "audio_devices_visible": device_count})
             return 0
 
