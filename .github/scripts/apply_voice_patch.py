@@ -135,7 +135,7 @@ function writeVoiceTtsCommand(command) {
   if (!voiceTtsProcess || voiceTtsProcess.killed || !voiceTtsProcess.stdin.writable) {
     throw new Error('Автономный голос Piper ещё загружается.');
   }
-  voiceTtsProcess.stdin.write(JSON.stringify(command) + '\\n');
+  voiceTtsProcess.stdin.write(JSON.stringify(command) + '\n');
 }
 
 function stopVoiceTts() {
@@ -143,7 +143,7 @@ function stopVoiceTts() {
   voiceTtsReady = false;
   voiceTtsPending = [];
   if (!child) return;
-  try { if (child.stdin.writable) child.stdin.write(JSON.stringify({ type: 'stop' }) + '\\n'); } catch (_) {}
+  try { if (child.stdin.writable) child.stdin.write(JSON.stringify({ type: 'stop' }) + '\n'); } catch (_) {}
   setTimeout(() => { if (voiceTtsProcess === child && !child.killed) child.kill(); }, 1200).unref?.();
 }
 
