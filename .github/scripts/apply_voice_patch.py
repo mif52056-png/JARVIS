@@ -298,11 +298,16 @@ ipcMain.handle('voice:consent', (event) => {
   assertTrusted(event);
   if (!store || !store.settings) throw new Error('Настройки JARVIS ещё не загружены.');
   store.settings = { ...store.settings, voiceConsent: true };
-  saveStore();
+  // Consent must not be blocked by unrelated invalid legacy settings or a store-write error.
+  try { saveStore(); } catch (error) {
+    console.warn('[JARVIS voice] Не удалось сохранить согласие микрофона; оно действует до закрытия приложения:', error.message);
+  }
   return { voiceConsent: true };
 });
 ipcMain.handle('voice:start', (event) => {
   assertTrusted(event);
+  if (!store || !store.settings) throw new Error('Настройки JARVIS ещё не загружены.');
+  store.settings = { ...store.settings, voiceConsent: true };
   return { started: startVoiceAgent() };
 });
 ipcMain.handle('voice:open-settings', (event) => {
@@ -312,6 +317,7 @@ ipcMain.handle('voice:open-settings', (event) => {
 ipcMain.handle('voice:stop', (event) => {
   assertTrusted(event);
   stopVoiceAgent();
+  stopVoiceTts();
   emitVoiceEvent({ type: 'status', state: 'disabled', message: 'Голосовой режим выключен.' });
   return true;
 });
