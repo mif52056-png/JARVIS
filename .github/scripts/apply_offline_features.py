@@ -336,6 +336,17 @@ async function handleWindowsAppCommand(rawText) {
     return { handled: true, text: 'Завершаю работу JARVIS.' };
   }
 
+  const folderMatch = clean.match(/^(?:открой|открыть|покажи|open)\\s+(?:папку|каталог|folder)\\s+(.+)$/iu);
+  if (folderMatch) {
+    const folderName = cleanWindowsTarget(folderMatch[1]);
+    const folderResult = await runWindowsAppAction('open', 'folder:' + folderName);
+    if (folderResult.ok) {
+      recordActivity('Открыта папка: ' + folderName, 'success');
+      return { handled: true, text: 'Открываю папку «' + folderName + '».' };
+    }
+    return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };
+  }
+
   const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\s+(.+)$/iu);
   const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\s+(.+)$/iu);
   const match = openMatch || closeMatch;
