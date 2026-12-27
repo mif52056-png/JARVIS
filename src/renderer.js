@@ -215,7 +215,11 @@
   function handleVoiceEvent(event) {
     if (!event) return;
     if (event.type === 'ready') {
-      setVoiceStatus('listening', voiceStatusLabel('listening'));
+      if (event.microphoneAvailable === false) {
+        setVoiceStatus('speaking-ready', 'АВТОНОМНЫЙ ГОЛОС ГОТОВ · МИКРОФОН НЕ ПОДКЛЮЧЁН');
+      } else {
+        setVoiceStatus('listening', voiceStatusLabel('listening'));
+      }
       return;
     }
     if (event.type === 'devices') {
