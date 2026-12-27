@@ -306,7 +306,12 @@
 
       const current = state.data.settings || {};
       if (current.voiceConsent !== true) {
-        await api.grantMicrophoneConsent();
+        try {
+          await api.grantMicrophoneConsent();
+        } catch (consentError) {
+          // A legacy settings-store validation error must not block the actual microphone start.
+          toast('Не удалось сохранить разрешение в настройках. Пробую подключить микрофон в этой сессии.', true);
+        }
         state.data.settings = { ...current, voiceConsent: true };
       }
       hideMicrophoneDialog();
