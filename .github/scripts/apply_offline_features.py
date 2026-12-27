@@ -398,7 +398,8 @@ assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
 assert "'-Command', '-'" in main
-assert "-EncodedCommand" not in main
+assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
+assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8')" in main
 assert "default-browser" in main
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
