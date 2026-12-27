@@ -278,9 +278,9 @@
         '<p>Микрофон работает только пока JARVIS открыт и постоянное прослушивание включено. Распознавание выполняется локально на компьютере.</p>' +
         (errorText ? '<div class="mic-dialog-error">' + esc(errorText) + '</div>' : '') +
         '<div class="mic-dialog-actions">' +
-          '<button class="btn primary" data-action="allow-microphone">Разрешить доступ</button>' +
-          '<button class="btn ghost" data-action="open-mic-settings">Открыть разрешения Windows</button>' +
-          '<button class="mic-dialog-later" data-action="dismiss-mic-dialog">Позже</button>' +
+          '<button type="button" class="btn primary" data-action="allow-microphone">Разрешить доступ</button>' +
+          '<button type="button" class="btn ghost" data-action="open-mic-settings">Открыть разрешения Windows</button>' +
+          '<button type="button" class="mic-dialog-later" data-action="dismiss-mic-dialog">Позже</button>' +
         '</div>' +
         '<small>Обычные Windows EXE-приложения используют общий переключатель «Разрешить классическим приложениям доступ к микрофону». Если доступ заблокирован, откройте настройки Windows.</small>' +
       '</section>';
@@ -441,12 +441,13 @@
         render(); toast('Задача добавлена.');
       } else if (form.id === 'settings-form') {
         const fd = new FormData(form);
+        const previous = state.data.settings || {};
         const settings = {
-          assistantName: fd.get('assistantName'),
-          displayName: fd.get('displayName'),
-          endpoint: fd.get('endpoint'),
-          model: fd.get('model'),
-          apiKey: fd.get('apiKey') || '',
+          assistantName: String(fd.get('assistantName') || previous.assistantName || 'JARVIS').trim().slice(0, 40),
+          displayName: String(fd.get('displayName') || previous.displayName || 'Пользователь').trim().slice(0, 60),
+          endpoint: String(fd.get('endpoint') || previous.endpoint || 'https://api.openai.com/v1').trim().slice(0, 500),
+          model: String(fd.get('model') || previous.model || 'gpt-4o-mini').trim().slice(0, 120),
+          apiKey: String(fd.get('apiKey') || ''),
           voiceOutput: fd.get('voiceOutput') === 'on',
           alwaysListening: fd.get('alwaysListening') === 'on',
           voiceConsent: state.data.settings.voiceConsent === true,
