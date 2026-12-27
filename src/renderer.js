@@ -171,12 +171,15 @@
     state.voiceAudio = audio;
     audio.onended = finishSpeechPlayback;
     audio.onerror = () => {
+      const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
       finishSpeechPlayback();
       toast('Не удалось воспроизвести голосовой ответ.', true);
+      fallbackSpeak(fallbackText);
     };
     audio.play().catch(error => {
+      const fallbackText = state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.';
       finishSpeechPlayback();
-      fallbackSpeak(state.pendingSpeechText || 'Не удалось воспроизвести голосовой ответ.');
+      fallbackSpeak(fallbackText);
     });
   }
   function sendVoiceCommand(command) {
