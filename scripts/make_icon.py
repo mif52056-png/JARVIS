@@ -1,44 +1,71 @@
 from pathlib import Path
-import math, struct, zlib
+import math
+import struct
+import zlib
 
 W = H = 256
 pixels = bytearray()
+
 for y in range(H):
     pixels.append(0)
     for x in range(W):
         dx, dy = x - 127.5, y - 127.5
-        r = math.hypot(dx, dy)
-        aura = max(0.0, 1.0 - r / 190.0) ** 2
-        R, G, B, A = 5 + int(5*aura), 13 + int(25*aura), 24 + int(36*aura), 255
-        for radius, width, color in [
-            (120, 2.3, (45,190,225)), (104, 1.5, (65,210,240)),
-            (91, 1.2, (34,135,185)), (70, 1.8, (75,205,235)),
-            (53, 2.5, (85,225,250))
-        ]:
-            if abs(r-radius) <= width:
-                R,G,B = color
-        if r < 50:
-            t = max(0.0, 1.0-r/50.0)
-            R,G,B = int(R*(1-t)+27*t), int(G*(1-t)+153*t), int(B*(1-t)+205*t)
+        radius_from_center = math.hypot(dx, dy)
+        aura = max(0.0, 1.0 - radius_from_center / 190.0) ** 2
+        red = 9 + int(28 * aura)
+        green = 10 + int(22 * aura)
+        blue = 11 + int(12 * aura)
+        alpha = 255
+
+        rings = [
+            (120, 2.3, (190, 151, 91)),
+            (108, 1.5, (226, 199, 148)),
+            (98, 1.2, (132, 99, 58)),
+            (82, 1.8, (194, 158, 102)),
+            (68, 1.2, (220, 190, 136)),
+            (54, 2.5, (225, 194, 137)),
+        ]
+        for ring_radius, width, color in rings:
+            if abs(radius_from_center - ring_radius) <= width:
+                red, green, blue = color
+
+        if radius_from_center < 50:
+            blend = max(0.0, 1.0 - radius_from_center / 50.0)
+            core = (135, 99, 57)
+            red = int(red * (1 - blend) + core[0] * blend)
+            green = int(green * (1 - blend) + core[1] * blend)
+            blue = int(blue * (1 - blend) + core[2] * blend)
+
         stem = 122 <= x <= 139 and 87 <= y <= 160
         cap = 104 <= x <= 139 and 87 <= y <= 103
-        hook = (104 <= x <= 128 and 151 <= y <= 168) or ((x-111)**2+(y-151)**2 <= 17**2 and x <= 124 and y >= 145)
+        hook = (
+            (104 <= x <= 128 and 151 <= y <= 168)
+            or ((x - 111) ** 2 + (y - 151) ** 2 <= 17 ** 2 and x <= 124 and y >= 145)
+        )
         if stem or cap or hook:
-            R,G,B = 218,250,255
-        for angle in range(0, 360, 45):
-            a = math.radians(angle)
-            tx,ty = 127.5+108*math.cos(a),127.5+108*math.sin(a)
-            if math.hypot(x-tx,y-ty) < 2.3:
-                R,G,B = 115,237,255
-        pixels.extend((R,G,B,A))
+            red, green, blue = 248, 235, 211
 
-def chunk(kind, data):
-    return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+        for angle in range(0, 360, 45):
+            radians = math.radians(angle)
+            tick_x = 127.5 + 108 * math.cos(radians)
+            tick_y = 127.5 + 108 * math.sin(radians)
+            if math.hypot(x - tick_x, y - tick_y) < 2.3:
+                red, green, blue = 241, 215, 166
+
+        pixels.extend((red, green, blue, alpha))
+
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    body = kind + data
+    return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
 
 png = b"\x89PNG\r\n\x1a\n"
-png += chunk(b"IHDR",struct.pack(">IIBBBBB",W,H,8,6,0,0,0))
-png += chunk(b"IDAT",zlib.compress(bytes(pixels),9))
-png += chunk(b"IEND",b"")
-ico = struct.pack("<HHH",0,1,1) + struct.pack("<BBBBHHII",0,0,0,0,1,32,len(png),22) + png
-Path("assets/jarvis.ico").write_bytes(ico)
-print("Generated assets/jarvis.ico",len(ico),"bytes")
+png += png_chunk(b"IHDR", struct.pack(">IIBBBBB", W, H, 8, 6, 0, 0, 0))
+png += png_chunk(b"IDAT", zlib.compress(bytes(pixels), 9))
+png += png_chunk(b"IEND", b"")
+
+ico_header = struct.pack("<HHH", 0, 1, 1)
+ico_entry = struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22)
+Path("assets/jarvis.ico").write_bytes(ico_header + ico_entry + png)
+print("Generated graphite/champagne JARVIS icon:", len(ico_header + ico_entry + png), "bytes")
