@@ -81,8 +81,8 @@ jobs:
             throw "Piper Russian male voice checksum did not match the published model."
           }
           Invoke-WebRequest -Uri "https://huggingface.co/rhasspy/piper-voices/resolve/main/ru/ru_RU/denis/medium/ru_RU-denis-medium.onnx.json" -OutFile $ttsConfig
-          $ttsSettings = Get-Content -LiteralPath $ttsConfig -Raw | ConvertFrom-Json
-          if ($ttsSettings.language.code -ne "ru_RU" -or $ttsSettings.audio.sample_rate -ne 22050) {
+          $ttsSettings = Get-Content -LiteralPath $ttsConfig -Raw | ConvertFrom-Json -AsHashtable
+          if ($ttsSettings["language"]["code"] -ne "ru_RU" -or $ttsSettings["audio"]["sample_rate"] -ne 22050) {
             throw "Piper voice metadata is invalid or does not describe Russian speech."
           }
           python -m PyInstaller --noconfirm --clean --onedir --name JarvisVoice --distpath voice_runtime/bin --workpath voice_runtime/build --specpath voice_runtime/build --collect-all vosk --collect-all sounddevice --collect-all piper_tts --collect-all onnxruntime --collect-all pathvalidate --collect-all numpy --hidden-import=sounddevice --hidden-import=vosk --hidden-import=piper_tts --hidden-import=onnxruntime scripts/voice_agent.py
