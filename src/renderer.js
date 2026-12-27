@@ -2,7 +2,7 @@
   'use strict';
   const api = window.jarvis;
   const $ = (selector, root = document) => root.querySelector(selector);
-  const state = { page: 'home', data: null, busy: false, recognition: null };
+  const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, voiceOff: null, voiceState: 'starting' };
   const pageMeta = {
     home: ['CONTROL CENTER / OVERVIEW', 'Панель управления'],
     chat: ['ARTIFICIAL INTELLIGENCE / CHAT', 'ИИ-ассистент'],
@@ -38,7 +38,8 @@
     $('#connection-hint').textContent = s.hasApiKey ? (s.model || 'Модель готова') : 'Добавьте API-ключ в настройках';
     $('#connection-dot').style.background = s.hasApiKey ? 'var(--green)' : 'var(--amber)';
     $('#system-status').textContent = 'СИСТЕМА ГОТОВА';
-    $('#footer-version').textContent = 'JARVIS DESKTOP • v' + (d.system && d.system.appVersion ? d.system.appVersion : '1.2.0');
+    $('#footer-version').textContent = 'JARVIS DESKTOP • v' + (d.system && d.system.appVersion ? d.system.appVersion : '1.3.0');
+    setVoiceStatus(state.voiceState, voiceStatusLabel(state.voiceState));
   }
   function go(page) {
     if (!pageMeta[page]) return;
@@ -73,7 +74,7 @@
     const d = state.data || {};
     const messages = Array.isArray(d.messages) ? d.messages : [];
     const s = d.settings || {};
-    return '<div class="chat-layout"><section class="panel chat-panel"><div class="chat-head"><div><strong>Диалог с JARVIS</strong><br><span>' + (s.hasApiKey ? 'НЕЙРОСЕТЬ ПОДКЛЮЧЕНА' : 'ЛОКАЛЬНЫЕ КОМАНДЫ ДОСТУПНЫ БЕЗ API') + '</span></div><button class="btn ghost" data-action="clear-chat">Очистить диалог</button></div><div class="chat-messages" id="chat-messages">' + (messages.length ? messages.map(m => '<div class="message ' + (m.role === 'user' ? 'user' : 'assistant') + '"><div class="message-meta">' + (m.role === 'user' ? 'ВЫ' : 'J.A.R.V.I.S.') + '</div><div class="message-body">' + esc(m.content) + '</div>' + (m.role === 'assistant' ? '<div style="display:flex;justify-content:flex-end;margin-top:7px"><button class="icon-btn" style="width:28px;height:26px" data-action="speak" data-text="' + esc(m.content).replace(/"/g, '&quot;') + '" title="Озвучить">◖</button></div>' : '') + '</div>').join('') : '<div class="empty-state" style="margin:auto"><strong>Канал связи готов</strong>Напишите сообщение или используйте микрофон.<br>Попробуйте: «который час», «открой калькулятор», «запомни купить продукты».</div>') + '</div><form class="chat-compose" id="chat-form"><button class="icon-btn" type="button" data-action="voice" title="Голосовой ввод">♩</button><textarea id="chat-input" maxlength="4000" placeholder="Напишите сообщение JARVIS... (Enter — отправить, Shift+Enter — перенос строки)"></textarea><button class="btn primary" id="send-btn" type="submit">Отправить&nbsp; ➤</button></form></section><aside class="chat-side"><section class="panel">' + panelHead('Состояние канала', 'CONNECTION') + '<div class="info-row"><span>ИИ</span><strong>' + (s.hasApiKey ? 'Подключён' : 'Не подключён') + '</strong></div><div class="info-row"><span>Модель</span><strong>' + esc(s.model || '—') + '</strong></div><div class="info-row"><span>Память диалога</span><strong>' + messages.length + ' / 100</strong></div><button class="btn ghost" style="width:100%;margin-top:12px" data-page="settings">Настроить ИИ</button></section><section class="panel">' + panelHead('Примеры команд', 'TRY IT') + '<button class="quick-action" style="width:100%;margin-bottom:7px" data-action="insert-command" data-text="Открой калькулятор">Открой калькулятор</button><button class="quick-action" style="width:100%;margin-bottom:7px" data-action="insert-command" data-text="Найди погоду сегодня">Найди погоду сегодня</button><button class="quick-action" style="width:100%" data-action="insert-command" data-text="Запомни купить молоко">Запомни заметку</button></section></aside></div>';
+    return '<div class="chat-layout"><section class="panel chat-panel"><div class="chat-head"><div><strong>Диалог с JARVIS</strong><br><span>' + (s.hasApiKey ? 'НЕЙРОСЕТЬ ПОДКЛЮЧЕНА' : 'ЛОКАЛЬНЫЕ КОМАНДЫ ДОСТУПНЫ БЕЗ API') + '</span></div><button class="btn ghost" data-action="clear-chat">Очистить диалог</button></div><div class="chat-messages" id="chat-messages">' + (messages.length ? messages.map(m => '<div class="message ' + (m.role === 'user' ? 'user' : 'assistant') + '"><div class="message-meta">' + (m.role === 'user' ? 'ВЫ' : 'J.A.R.V.I.S.') + '</div><div class="message-body">' + esc(m.content) + '</div></div>').join('') : '<div class="empty-state" style="margin:auto"><strong>Голосовой контур активен</strong>Скажите «Джарвис» и команду. Например: «Джарвис, открой калькулятор».<br>Микрофон слушает автоматически, без нажатий.</div>') + '</div><form class="chat-compose" id="chat-form"><textarea id="chat-input" maxlength="4000" placeholder="Напишите сообщение JARVIS... (Enter — отправить, Shift+Enter — перенос строки)"></textarea><button class="btn primary" id="send-btn" type="submit">Отправить&nbsp; ➤</button></form></section><aside class="chat-side"><section class="panel">' + panelHead('Состояние канала', 'CONNECTION') + '<div class="info-row"><span>ИИ</span><strong>' + (s.hasApiKey ? 'Подключён' : 'Не подключён') + '</strong></div><div class="info-row"><span>Модель</span><strong>' + esc(s.model || '—') + '</strong></div><div class="info-row"><span>Память диалога</span><strong>' + messages.length + ' / 100</strong></div><button class="btn ghost" style="width:100%;margin-top:12px" data-page="settings">Настроить ИИ</button></section><section class="panel">' + panelHead('Примеры команд', 'TRY IT') + '<button class="quick-action" style="width:100%;margin-bottom:7px" data-action="insert-command" data-text="Открой калькулятор">Открой калькулятор</button><button class="quick-action" style="width:100%;margin-bottom:7px" data-action="insert-command" data-text="Найди погоду сегодня">Найди погоду сегодня</button><button class="quick-action" style="width:100%" data-action="insert-command" data-text="Запомни купить молоко">Запомни заметку</button></section></aside></div>';
   }
   function renderNotes() {
     const notes = (state.data && state.data.notes) || [];
@@ -97,7 +98,7 @@
   }
   function renderSettings() {
     const s = (state.data && state.data.settings) || {};
-    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput ? 'checked' : '') + '> Озвучивать ответы ассистента</label><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
+    return '<div class="page-heading"><div><h2>Конфигурация JARVIS</h2><p>Настройте ассистента и подключение к выбранному ИИ-провайдеру.</p></div><span class="tag">PREFERENCES</span></div><div class="panel" style="max-width:820px">' + panelHead('Профиль ассистента', 'LOCAL SETTINGS') + '<form id="settings-form"><div class="field-row"><div class="field"><label>Имя ассистента</label><input name="assistantName" maxlength="40" value="' + esc(s.assistantName || 'JARVIS') + '" required></div><div class="field"><label>Ваше имя</label><input name="displayName" maxlength="60" value="' + esc(s.displayName || 'Пользователь') + '" required></div></div><div class="field"><label>API endpoint (OpenAI-compatible)</label><input name="endpoint" value="' + esc(s.endpoint || 'https://api.openai.com/v1') + '" placeholder="https://api.openai.com/v1" required></div><div class="field-row"><div class="field"><label>Модель</label><input name="model" value="' + esc(s.model || 'gpt-4o-mini') + '" placeholder="gpt-4o-mini" required></div><div class="field"><label>API-ключ ' + (s.hasApiKey ? '• сохранён' : '• не задан') + '</label><input name="apiKey" type="password" autocomplete="new-password" placeholder="' + (s.hasApiKey ? 'Оставьте пустым, чтобы не менять ключ' : 'Вставьте API-ключ') + '"></div></div><label class="checkbox-field"><input type="checkbox" name="alwaysListening" ' + (s.alwaysListening !== false ? 'checked' : '') + '> Всегда слушать слово активации «Джарвис», пока приложение открыто</label><label class="checkbox-field"><input type="checkbox" name="voiceOutput" ' + (s.voiceOutput !== false ? 'checked' : '') + '> Отвечать естественным мужским нейроголосом</label><p class="voice-privacy-note">Русская речь распознаётся локально на компьютере. Для естественного голосового ответа текст ответа отправляется в онлайн-сервис Microsoft Edge TTS; аудио микрофона туда не передаётся.</p><label class="checkbox-field"><input type="checkbox" name="soundEffects" ' + (s.soundEffects ? 'checked' : '') + '> Включить звуковые эффекты (резерв)</label><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px"><button type="submit" class="btn primary">Сохранить настройки</button><button type="button" class="btn danger" data-action="clear-api-key">Удалить сохранённый API-ключ</button></div></form></div><div class="panel" style="max-width:820px;margin-top:14px"><strong style="font-size:11px">Безопасность</strong><p style="color:#83a0b5;font-size:10px;line-height:1.7;margin-bottom:0">API-ключ хранится в локальном файле данных приложения в зашифрованном виде через системное хранилище Windows. Не вставляйте ключи в сообщения чата и не публикуйте их в GitHub.</p></div>';
   }
   function render() {
     const content = $('#content');
@@ -111,12 +112,134 @@
     if (state.page === 'chat') scrollChat();
   }
   function scrollChat() { const box = $('#chat-messages'); if (box) box.scrollTop = box.scrollHeight; }
-  function speak(text) {
-    if (!('speechSynthesis' in window)) { toast('Озвучивание не поддерживается в этой системе.', true); return; }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 5000));
-    utterance.lang = 'ru-RU'; utterance.rate = 1; window.speechSynthesis.speak(utterance);
+  function voiceStatusLabel(status) {
+    const labels = {
+      starting: 'ЗАПУСК ГОЛОСА',
+      listening: 'МИКРОФОН АКТИВЕН · СКАЖИТЕ «ДЖАРВИС»',
+      awake: 'СЛУШАЮ ВАС',
+      working: 'ВЫПОЛНЯЮ КОМАНДУ',
+      speaking: 'ОТВЕЧАЮ',
+      disabled: 'ГОЛОС ВЫКЛЮЧЕН',
+      error: 'МИКРОФОН НЕДОСТУПЕН'
+    };
+    return labels[status] || labels.starting;
   }
+  function setVoiceStatus(status, message) {
+    state.voiceState = status || state.voiceState;
+    const chip = $('#voice-status');
+    if (!chip) return;
+    chip.dataset.state = state.voiceState;
+    const label = $('#voice-status-text', chip);
+    if (label) label.textContent = message || voiceStatusLabel(state.voiceState);
+  }
+  function fallbackSpeak(text) {
+    if (!('speechSynthesis' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(text || '').slice(0, 3000));
+    utterance.lang = 'ru-RU';
+    utterance.rate = 0.92;
+    utterance.pitch = 0.82;
+    utterance.onend = () => {
+      if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+      setVoiceStatus('listening', voiceStatusLabel('listening'));
+    };
+    window.speechSynthesis.speak(utterance);
+  }
+  function speak(text) {
+    const value = String(text || '').trim().slice(0, 1800);
+    if (!value || !api || !state.data || !state.data.settings || state.data.settings.voiceOutput === false) return;
+    setVoiceStatus('speaking', voiceStatusLabel('speaking'));
+    api.speakText(value).catch(error => {
+      toast('Нейроголос временно недоступен: ' + (error.message || 'ошибка связи'), true);
+      fallbackSpeak(value);
+    });
+  }
+  function finishSpeechPlayback() {
+    if (api && api.voiceSpeechFinished) api.voiceSpeechFinished().catch(() => {});
+    state.voiceAudio = null;
+    setVoiceStatus('listening', voiceStatusLabel('listening'));
+  }
+  function playNeuralAudio(event) {
+    if (!event || !event.data) return;
+    if (state.voiceAudio) {
+      try { state.voiceAudio.pause(); } catch (_) {}
+    }
+    const audio = new Audio('data:' + (event.mime || 'audio/mpeg') + ';base64,' + event.data);
+    state.voiceAudio = audio;
+    audio.onended = finishSpeechPlayback;
+    audio.onerror = () => {
+      finishSpeechPlayback();
+      toast('Не удалось воспроизвести голосовой ответ.', true);
+    };
+    audio.play().catch(error => {
+      finishSpeechPlayback();
+      fallbackSpeak('Не удалось воспроизвести нейроголос. ' + (error.message || ''));
+    });
+  }
+  function sendVoiceCommand(command) {
+    const value = String(command || '').trim();
+    if (!value) return;
+    if (state.busy) {
+      toast('JARVIS уже выполняет предыдущий запрос. Повторите команду через секунду.', true);
+      setVoiceStatus('listening', voiceStatusLabel('listening'));
+      return;
+    }
+    setVoiceStatus('working', voiceStatusLabel('working'));
+    go('chat');
+    sendMessage(value);
+  }
+  function handleRecognizedSpeech(rawText) {
+    const text = String(rawText || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
+    if (!text) return;
+    const wake = text.match(/^(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)\b[\s,.:;!?—-]*(.*)$/iu);
+    if (wake) {
+      const command = String(wake[1] || '').trim();
+      if (!command) {
+        state.wakeUntil = Date.now() + 10000;
+        setVoiceStatus('awake', voiceStatusLabel('awake'));
+        speak('Слушаю.');
+        return;
+      }
+      state.wakeUntil = 0;
+      sendVoiceCommand(command);
+      return;
+    }
+    if (state.wakeUntil > Date.now()) {
+      state.wakeUntil = 0;
+      sendVoiceCommand(text);
+    }
+  }
+  function handleVoiceEvent(event) {
+    if (!event) return;
+    if (event.type === 'ready') {
+      setVoiceStatus('listening', voiceStatusLabel('listening'));
+      return;
+    }
+    if (event.type === 'status') {
+      const next = event.state === 'disabled' ? 'disabled' : 'starting';
+      setVoiceStatus(next, event.message || voiceStatusLabel(next));
+      return;
+    }
+    if (event.type === 'recognized') {
+      handleRecognizedSpeech(event.text);
+      return;
+    }
+    if (event.type === 'audio') {
+      playNeuralAudio(event);
+      return;
+    }
+    if (event.type === 'tts_error') {
+      setVoiceStatus('speaking', 'ОТВЕТ ГОТОВ · РЕЗЕРВНЫЙ ГОЛОС');
+      fallbackSpeak('Извините, нейроголос сейчас недоступен.');
+      toast(event.message || 'Сервис нейроголоса недоступен.', true);
+      return;
+    }
+    if (event.type === 'error') {
+      setVoiceStatus('error', voiceStatusLabel('error'));
+      toast(event.message || 'Не удалось запустить микрофон.', true);
+    }
+  }
+
   async function refresh() {
     state.data = await api.bootstrap();
     updateCommon();
@@ -138,6 +261,7 @@
       if (result.settings) state.data.settings = result.settings;
       render();
       if (state.data.settings && state.data.settings.voiceOutput && result.answer) speak(result.answer);
+      if (state.voiceState === 'working') setVoiceStatus('listening', voiceStatusLabel('listening'));
       if (result.error) toast('Запрос обработан с ошибкой. Проверьте настройки ИИ.', true);
     } catch (error) {
       toast(error.message || 'Не удалось отправить сообщение.', true);
@@ -161,7 +285,6 @@
       if (!confirm('Очистить историю диалога?')) return;
       state.data.messages = await api.clearChat(); render(); toast('История диалога очищена.'); return;
     }
-    if (action === 'voice') return startVoice();
     if (action === 'speak') return speak(el.dataset.text || '');
     if (action === 'insert-command') {
       const input = $('#chat-input');
@@ -177,24 +300,6 @@
       state.data.settings = await api.saveSettings({ ...s, apiKey: '', clearApiKey: true });
       render(); toast('API-ключ удалён.'); return;
     }
-  }
-  function startVoice() {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecognition) { toast('Голосовой ввод недоступен в этой версии системы.', true); return; }
-    if (state.recognition) { state.recognition.stop(); state.recognition = null; return; }
-    const recognition = new SpeechRecognition();
-    state.recognition = recognition;
-    recognition.lang = 'ru-RU'; recognition.interimResults = false; recognition.maxAlternatives = 1;
-    recognition.onresult = event => {
-      const transcript = event.results && event.results[0] && event.results[0][0] ? event.results[0][0].transcript : '';
-      const input = $('#chat-input');
-      if (input) { input.value = transcript; input.focus(); }
-      toast(transcript ? 'Распознано: ' + transcript : 'Речь не распознана.');
-    };
-    recognition.onerror = event => toast('Ошибка микрофона: ' + event.error, true);
-    recognition.onend = () => { state.recognition = null; };
-    try { recognition.start(); toast('Слушаю. Говорите...'); }
-    catch (error) { state.recognition = null; toast(error.message, true); }
   }
   document.addEventListener('click', async event => {
     const nav = event.target.closest('[data-page]');
@@ -234,6 +339,7 @@
           model: fd.get('model'),
           apiKey: fd.get('apiKey') || '',
           voiceOutput: fd.get('voiceOutput') === 'on',
+          alwaysListening: fd.get('alwaysListening') === 'on',
           soundEffects: fd.get('soundEffects') === 'on'
         };
         state.data.settings = await api.saveSettings(settings);
@@ -252,6 +358,8 @@
     $('#content').innerHTML = '<div class="empty-state"><strong>Нет связи с основным процессом Electron</strong>Перезапустите приложение.</div>';
     return;
   }
+  if (api.onVoiceEvent) state.voiceOff = api.onVoiceEvent(handleVoiceEvent);
+  setVoiceStatus('starting', voiceStatusLabel('starting'));
   updateClock();
   setInterval(updateClock, 1000);
   refresh().catch(error => {
