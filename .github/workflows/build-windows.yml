@@ -78,6 +78,16 @@ jobs:
           if (-not (Test-Path "voice_runtime/model/vosk-model-small-ru-0.22/am/final.mdl")) {
             throw "Russian Vosk model was not extracted correctly."
           }
+          $englishZip = Join-Path $env:RUNNER_TEMP "vosk-model-small-en-us-0.15.zip"
+          Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip" -OutFile $englishZip
+          $englishSha = (Get-FileHash -LiteralPath $englishZip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($englishSha -ne "30f26242c4eb449f948e42cb302dd7a686cb29a3423a8367f99ff41780942498") {
+            throw "English Vosk model checksum did not match the published model."
+          }
+          Expand-Archive -LiteralPath $englishZip -DestinationPath "voice_runtime/model" -Force
+          if (-not (Test-Path "voice_runtime/model/vosk-model-small-en-us-0.15/am/final.mdl")) {
+            throw "English Vosk model was not extracted correctly."
+          }
           New-Item -ItemType Directory -Force -Path "voice_runtime/model/tts" | Out-Null
           $ttsModel = "voice_runtime/model/tts/ru_RU-ruslan-medium.onnx"
           $ttsConfig = "$ttsModel.json"
@@ -104,7 +114,7 @@ jobs:
           if (-not (Test-Path "voice_runtime/bin/JarvisVoice/JarvisVoice.exe")) {
             throw "Bundled JARVIS voice executable is missing."
           }
-          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --tts-model "voice_runtime/model/tts/ru_RU-ruslan-medium.onnx" --self-test
+          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --model-en "voice_runtime/model/vosk-model-small-en-us-0.15" --tts-model "voice_runtime/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The bundled voice runtime self-test failed." }
 
       - name: Generate Windows application icon
@@ -158,13 +168,14 @@ jobs:
           $required = @(
             "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe",
             "$voiceRoot/model/vosk-model-small-ru-0.22/am/final.mdl",
+            "$voiceRoot/model/vosk-model-small-en-us-0.15/am/final.mdl",
             "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx",
             "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx.json"
           )
           foreach ($item in $required) {
             if (-not (Test-Path -LiteralPath $item)) { throw "Missing packaged voice resource: $item" }
           }
-          & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
+          & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --model-en "$voiceRoot/model/vosk-model-small-en-us-0.15" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
           $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.3-x64.exe" -File)
