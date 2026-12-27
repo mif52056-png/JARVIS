@@ -7,17 +7,15 @@ main_path = ROOT / "main.js"
 package_path = ROOT / "package.json"
 main = main_path.read_text(encoding="utf-8")
 
-pattern = re.compile(
-    r"const builtIn = await handleBuiltInCommand\\(text\\);\\s*"
-    r"const answer = builtIn\\.handled \\? builtIn\\.text : await askModel\\(\\);"
-)
-replacement = """const builtIn = await handleBuiltInCommand(text);
+old = """    const builtIn = await handleBuiltInCommand(text);
+    const answer = builtIn.handled ? builtIn.text : await askModel();"""
+new = """    const builtIn = await handleBuiltInCommand(text);
     let answer;
     if (builtIn.handled) {
       answer = builtIn.text;
     } else if (!getApiKey()) {
-      // Local actions and browser search stay available when the user has no AI API key.
-      const query = text.replace(/^(?:эй\\\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\\\s]+/i, '').trim();
+      // When there is no AI key, open a browser search instead of returning an API error.
+      const query = text.replace(/^(?:эй\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\s]+/i, '').trim();
       const searchText = query || text;
       await openUrl('https://www.google.com/search?q=' + encodeURIComponent(searchText));
       recordActivity('Интернет-поиск без API: ' + searchText, 'success');
@@ -26,12 +24,9 @@ replacement = """const builtIn = await handleBuiltInCommand(text);
     } else {
       answer = await askModel();
     }"""
-main, count = pattern.subn(replacement, main, count=1)
-if count != 1:
-    raise SystemExit(
-        "Не удалось найти ожидаемый участок маршрутизации built-in commands / askModel. "
-        "Сборка остановлена, чтобы не менять неизвестный участок исходного кода."
-    )
+if old not in main:
+    raise SystemExit("Не найден точный участок askModel в main.js; сборка остановлена.")
+main = main.replace(old, new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
 package["version"] = "1.4.0"
