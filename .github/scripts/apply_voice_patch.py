@@ -286,7 +286,7 @@ main = replace_once(
 main = replace_once(
     main,
     "  mainWindow.once('ready-to-show', () => mainWindow.show());",
-    "  mainWindow.once('ready-to-show', () => {\\n    mainWindow.show();\\n    if (store?.settings?.voiceOutput !== false) startVoiceTts();\\n  });",
+    "  mainWindow.once('ready-to-show', () => {\n    mainWindow.show();\n    if (store?.settings?.voiceOutput !== false) startVoiceTts();\n  });",
     "start offline speech service independently of microphone consent",
 )
 
