@@ -199,7 +199,7 @@
   function handleRecognizedSpeech(rawText) {
     const text = String(rawText || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
     if (!text) return;
-    const wake = text.match(/^(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)\b[\s,.:;!?—-]*(.*)$/iu);
+    const wake = text.match(/^(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)(?=$|[\s,.:;!?—-])[\s,.:;!?—-]*(.*)$/iu);
     if (wake) {
       const command = String(wake[1] || '').trim();
       if (!command) {
