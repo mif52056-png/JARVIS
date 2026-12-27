@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+<defs>
+  <radialGradient id="bg"><stop offset="0" stop-color="#143a55"/><stop offset="1" stop-color="#06101c"/></radialGradient>
+  <radialGradient id="core"><stop offset="0" stop-color="#e5ffff"/><stop offset=".25" stop-color="#71edff"/><stop offset="1" stop-color="#1684bd"/></radialGradient>
+  <filter id="glow"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<circle cx="128" cy="128" r="122" fill="url(#bg)" stroke="#3fc9ef" stroke-width="3"/>
+<circle cx="128" cy="128" r="105" fill="none" stroke="#5bdcf5" stroke-width="2" opacity=".8"/>
+<circle cx="128" cy="128" r="91" fill="none" stroke="#4bbbe6" stroke-width="1.5" stroke-dasharray="5 8"/>
+<circle cx="128" cy="128" r="70" fill="none" stroke="#74ecff" stroke-width="2" opacity=".6"/>
+<circle cx="128" cy="128" r="54" fill="#0c273c" stroke="#5fe4f8" stroke-width="3" filter="url(#glow)"/>
+<circle cx="128" cy="128" r="38" fill="url(#core)" opacity=".85"/>
+<path d="M95 83h65v13h-51v60c0 21-13 34-34 34-8 0-16-2-23-7l8-12c5 4 10 6 16 6 13 0 19-8 19-23V83z" fill="#e8fdff" filter="url(#glow)" transform="translate(12 0) scale(.84 1) translate(24 0)"/>
+<g stroke="#68e2f6" stroke-width="3" stroke-linecap="round"><path d="M128 8v12M128 236v12M8 128h12M236 128h12"/><path d="M43 43l9 9M204 204l9 9M213 43l-9 9M52 204l-9 9"/></g>
+</svg>
