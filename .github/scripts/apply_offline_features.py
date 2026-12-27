@@ -1,6 +1,12 @@
 from pathlib import Path
 import json
 import re
+import sys
+
+try:
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+except (AttributeError, OSError):
+    pass
 
 ROOT = Path.cwd()
 main_path = ROOT / "main.js"
