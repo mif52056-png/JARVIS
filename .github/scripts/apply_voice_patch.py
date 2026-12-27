@@ -47,7 +47,8 @@ function getVoiceRuntimePaths() {
     : path.join(__dirname, 'voice_runtime');
   return {
     executable: path.join(root, 'bin', 'JarvisVoice', 'JarvisVoice.exe'),
-    model: path.join(root, 'model', 'vosk-model-small-ru-0.22')
+    model: path.join(root, 'model', 'vosk-model-small-ru-0.22'),
+    ttsModel: path.join(root, 'model', 'tts', 'ru_RU-denis-medium.onnx')
   };
 }
 
@@ -85,10 +86,10 @@ function startVoiceAgent() {
   if (voiceAgentProcess && !voiceAgentProcess.killed) return true;
 
   const paths = getVoiceRuntimePaths();
-  if (!fs.existsSync(paths.executable) || !fs.existsSync(paths.model)) {
+  if (!fs.existsSync(paths.executable) || !fs.existsSync(paths.model) || !fs.existsSync(paths.ttsModel)) {
     emitVoiceEvent({
       type: 'error',
-      message: 'Локальный голосовой модуль не найден. Переустановите JARVIS из последней сборки.'
+      message: 'Не найдены встроенные файлы автономного голосового модуля. Переустановите JARVIS из последней сборки.'
     });
     return false;
   }
@@ -97,7 +98,7 @@ function startVoiceAgent() {
   emitVoiceEvent({ type: 'status', state: 'starting', message: 'Запускаю локальное распознавание речи...' });
 
   try {
-    const child = spawn(paths.executable, ['--model', paths.model], {
+    const child = spawn(paths.executable, ['--model', paths.model, '--tts-model', paths.ttsModel], {
       cwd: path.dirname(paths.executable),
       windowsHide: true,
       stdio: ['pipe', 'pipe', 'pipe'],
