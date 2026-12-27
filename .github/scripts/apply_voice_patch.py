@@ -161,6 +161,12 @@ function speakWithVoiceAgent(rawText) {
 main = replace_once(main, "function createWindow() {", voice_main + "\nfunction createWindow() {", "voice runtime functions")
 main = replace_once(
     main,
+    "backgroundColor: '#070b12',",
+    "backgroundColor: '#0b0c0e',",
+    "graphite window background",
+)
+main = replace_once(
+    main,
     "  mainWindow.once('ready-to-show', () => mainWindow.show());",
     "  mainWindow.once('ready-to-show', () => {\n    mainWindow.show();\n    if (store?.settings?.alwaysListening !== false) startVoiceAgent();\n  });",
     "automatic microphone startup",
