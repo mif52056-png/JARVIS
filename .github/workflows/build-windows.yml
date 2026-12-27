@@ -54,7 +54,7 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
           python -m pip install --upgrade pip
-          python -m pip install vosk sounddevice edge-tts pyinstaller
+          python -m pip install vosk==0.3.45 sounddevice==0.5.6 edge-tts==7.4.3 pyinstaller==6.22.3
           New-Item -ItemType Directory -Force -Path "voice_runtime/model" | Out-Null
           $modelZip = Join-Path $env:RUNNER_TEMP "vosk-model-small-ru-0.22.zip"
           Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip" -OutFile $modelZip
@@ -71,6 +71,8 @@ jobs:
           if (-not (Test-Path "voice_runtime/bin/JarvisVoice/JarvisVoice.exe")) {
             throw "Bundled JARVIS voice executable is missing."
           }
+          & "voice_runtime/bin/JarvisVoice/JarvisVoice.exe" --model "voice_runtime/model/vosk-model-small-ru-0.22" --self-test
+          if ($LASTEXITCODE -ne 0) { throw "The bundled voice runtime self-test failed." }
 
       - name: Generate Windows application icon
         shell: pwsh
