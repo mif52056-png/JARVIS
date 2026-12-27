@@ -55,6 +55,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Applying no-API search fallback failed." }
 
 
+      - name: Verify release version
+        shell: pwsh
+        run: |
+          $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
+          if ($package.version -ne "1.5.0") { throw "Expected JARVIS 1.5.0 package, got $($package.version)." }
+
       - name: Build offline Russian voice runtime
         shell: pwsh
         run: |
@@ -141,8 +147,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-denis-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "*.exe" -File)
-          if ($installers.Count -lt 1) { throw "No Windows installer EXE was produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.0-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.0-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
