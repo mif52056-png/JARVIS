@@ -55,7 +55,7 @@ jobs:
                   continue
               try:
                   raw = base64.b64decode(candidate + ("=" * ((-len(candidate)) % 4)), validate=True)
-                  if raw[:4] == b"PK\\x03\\x04":
+                  if raw[:4] == b"PK\x03\x04":
                       candidates.append((trim, raw))
               except (binascii.Error, ValueError):
                   pass
@@ -68,7 +68,7 @@ jobs:
               destination.mkdir(parents=True, exist_ok=True)
               recovered = []
               pos = 0
-              local_sig = b"PK\\x03\\x04"
+              local_sig = b"PK\x03\x04"
               while pos + 30 <= len(raw):
                   if raw[pos:pos+4] != local_sig:
                       next_pos = raw.find(local_sig, pos + 1)
@@ -129,7 +129,7 @@ jobs:
                   pos = data_end
                   if flags & 0x08:
                       # Optional data descriptor (signature + CRC + sizes, or CRC + sizes).
-                      if raw[pos:pos+4] == b"PK\\x07\\x08":
+                      if raw[pos:pos+4] == b"PK\x07\x08":
                           pos += 16
                       else:
                           pos += 12
