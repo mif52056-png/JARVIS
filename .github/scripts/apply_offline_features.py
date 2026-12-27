@@ -13,20 +13,6 @@ main_path = ROOT / "main.js"
 package_path = ROOT / "package.json"
 main = main_path.read_text(encoding="utf-8")
 
-# Let explicit Windows app/window commands run before legacy search fallbacks.
-built_in_marker = "async function handleBuiltInCommand(text) {"
-if built_in_marker not in main:
-    raise SystemExit("Не найден обработчик встроенных команд Windows.")
-main = main.replace(
-    built_in_marker,
-    windows_command_code + "\n" + built_in_marker,
-    1,
-)
-command_hook = "async function handleBuiltInCommand(text) {\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
-command_hook_new = "async function handleBuiltInCommand(text) {\n  const windowsCommand = await handleWindowsAppCommand(text);\n  if (windowsCommand.handled) return windowsCommand;\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
-if command_hook not in main:
-    raise SystemExit("Не найдено место для подключения команд открытия/закрытия приложений.")
-main = main.replace(command_hook, command_hook_new, 1)
 
 old = """    const builtIn = await handleBuiltInCommand(text);
     const answer = builtIn.handled ? builtIn.text : await askModel();"""
@@ -331,6 +317,21 @@ async function handleWindowsAppCommand(rawText) {
   return { handled: true, text: (operation === 'open' ? 'Не удалось открыть ' : 'Не удалось закрыть ') + target + '. ' + (result.message || 'Проверь, что приложение установлено.') };
 }
 '''
+
+# Let explicit Windows app/window commands run before legacy search fallbacks.
+built_in_marker = "async function handleBuiltInCommand(text) {"
+if built_in_marker not in main:
+    raise SystemExit("Не найден обработчик встроенных команд Windows.")
+main = main.replace(
+    built_in_marker,
+    windows_command_code + "\n" + built_in_marker,
+    1,
+)
+command_hook = "async function handleBuiltInCommand(text) {\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook_new = "async function handleBuiltInCommand(text) {\n  const windowsCommand = await handleWindowsAppCommand(text);\n  if (windowsCommand.handled) return windowsCommand;\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+if command_hook not in main:
+    raise SystemExit("Не найдено место для подключения команд открытия/закрытия приложений.")
+main = main.replace(command_hook, command_hook_new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
 package["version"] = "1.5.3"
