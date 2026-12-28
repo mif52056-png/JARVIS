@@ -178,10 +178,10 @@ jobs:
           if ($installers.Count -ne 1) { throw "Expected AUREL-Setup-1.5.5-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
-      - name: Upload JARVIS Windows installer
+      - name: Upload AUREL Windows installer
         uses: actions/upload-artifact@v4
         with:
-          name: JARVIS-Windows-Installer-x64
+          name: AUREL-Windows-Installer-x64
           path: dist/*.exe
           if-no-files-found: error
           retention-days: 14
