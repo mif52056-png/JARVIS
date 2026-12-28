@@ -44,7 +44,78 @@ function Normalize-AppName([string]$value) {
   if ([string]::IsNullOrWhiteSpace($value)) { return '' }
   $normalized = $value.Normalize([Text.NormalizationForm]::FormKD).ToLowerInvariant()
   $normalized = [regex]::Replace($normalized, '\p{Mn}', '')
-  return [regex]::Replace($normalized, '[^a-z0-9а-яё]', '')
+  return [regex]::Replace($normalized, '[^\p{L}\p{N}]', '')
+}
+
+if ($q.StartsWith('folder:')) {
+  $folderName = $q.Substring(7).Trim()
+  $folderKey = Normalize-AppName $folderName
+  $knownFolders = @{
+    'рабочийстол' = [Environment]::GetFolderPath('Desktop')
+    'desktop' = [Environment]::GetFolderPath('Desktop')
+    'документы' = [Environment]::GetFolderPath('MyDocuments')
+    'documents' = [Environment]::GetFolderPath('MyDocuments')
+    'загрузки' = (Join-Path $HOME 'Downloads')
+    'downloads' = (Join-Path $HOME 'Downloads')
+    'фото' = [Environment]::GetFolderPath('MyPictures')
+    'картинки' = [Environment]::GetFolderPath('MyPictures')
+    'изображения' = [Environment]::GetFolderPath('MyPictures')
+    'pictures' = [Environment]::GetFolderPath('MyPictures')
+    'видео' = [Environment]::GetFolderPath('MyVideos')
+    'videos' = [Environment]::GetFolderPath('MyVideos')
+    'музыка' = [Environment]::GetFolderPath('MyMusic')
+    'music' = [Environment]::GetFolderPath('MyMusic')
+    'home' = $HOME
+    'домашняяпапка' = $HOME
+  }
+  $folderPath = $knownFolders[$folderKey]
+  if (-not $folderPath) {
+    $candidatePath = [Environment]::ExpandEnvironmentVariables($folderName)
+    if (Test-Path -LiteralPath $candidatePath -PathType Container) {
+      $folderPath = (Resolve-Path -LiteralPath $candidatePath).Path
+    }
+  }
+  if (-not $folderPath) {
+    $roots = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('MyDocuments'), (Join-Path $HOME 'Downloads'), [Environment]::GetFolderPath('MyPictures'), [Environment]::GetFolderPath('MyVideos'), (Join-Path $HOME 'OneDrive'), $HOME) |
+      Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
+    foreach ($root in $roots) {
+      $found = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+        Where-Object { (Normalize-AppName $_.Name) -eq $folderKey } | Select-Object -First 1
+      if (-not $found) {
+        $parents = Get-ChildItem -LiteralPath $root -Directory -ErrorAction SilentlyContinue |
+          Where-Object { $_.FullName -notmatch '\\AppData\\|\\node_modules\\|\\WindowsApps\\|\\.git\\' }
+        foreach ($parent in $parents) {
+          $found = Get-ChildItem -LiteralPath $parent.FullName -Directory -ErrorAction SilentlyContinue |
+            Where-Object { (Normalize-AppName $_.Name) -eq $folderKey } | Select-Object -First 1
+          if ($found) { break }
+        }
+      }
+      if ($found) { $folderPath = $found.FullName; break }
+    }
+  }
+  if ($folderPath -and (Test-Path -LiteralPath $folderPath -PathType Container)) {
+    if ($operation -eq 'open') {
+      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList @($folderPath)
+      $result = @{ ok=$true; code='folder_opened'; message='Папка открыта.' }
+    } else {
+      try {
+        $shellApp = New-Object -ComObject Shell.Application
+        $closed = 0
+        foreach ($window in @($shellApp.Windows())) {
+          try {
+            $viewPath = [string]$window.Document.Folder.Self.Path
+            if ([string]::Equals($viewPath, [string]$folderPath, [StringComparison]::OrdinalIgnoreCase)) { $window.Quit(); $closed++ }
+          } catch { }
+        }
+        if ($closed -gt 0) { $result = @{ ok=$true; code='folder_closed'; message='Окно папки закрыто.' } }
+        else { $result = @{ ok=$false; code='folder_not_open'; message='Эта папка сейчас не открыта в Проводнике.' } }
+      } catch { $result = @{ ok=$false; code='folder_close_failed'; message=$_.Exception.Message } }
+    }
+  } else {
+    $result = @{ ok=$false; code='folder_not_found'; message='Не нашёл эту папку. Назови её или укажи полный путь.' }
+  }
+  $result | ConvertTo-Json -Compress
+  exit
 }
 
 $n = Normalize-AppName $q
@@ -55,11 +126,18 @@ $targets = @(
   @{ Key='telegram'; Aliases=@('telegram','телеграм'); Processes=@('Telegram'); Launch='telegram' },
   @{ Key='steam'; Aliases=@('steam','стим'); Processes=@('steam'); Launch='steam' },
   @{ Key='chrome'; Aliases=@('chrome','хром','googlechrome','гуглхром'); Processes=@('chrome'); Launch='chrome' },
+  @{ Key='opera'; Aliases=@('opera','operagx','operagxbrowser','опера','операгх','операгикс'); Processes=@('opera'); Launch='opera' },
+  @{ Key='firefox'; Aliases=@('firefox','фаерфокс','файрфокс'); Processes=@('firefox'); Launch='firefox' },
+  @{ Key='brave'; Aliases=@('brave','браве'); Processes=@('brave'); Launch='brave' },
   @{ Key='edge'; Aliases=@('edge','эдж','microsoftedge'); Processes=@('msedge'); Launch='edge' },
   @{ Key='vscode'; Aliases=@('vscode','visualstudiocode','код'); Processes=@('Code'); Launch='vscode' },
   @{ Key='word'; Aliases=@('word','ворд','microsoftword'); Processes=@('WINWORD'); Launch='word' },
   @{ Key='excel'; Aliases=@('excel','эксель'); Processes=@('EXCEL'); Launch='excel' },
   @{ Key='spotify'; Aliases=@('spotify','спотифай'); Processes=@('Spotify'); Launch='spotify' },
+  @{ Key='vlc'; Aliases=@('vlc','vlcplayer','влс'); Processes=@('vlc'); Launch='vlc' },
+  @{ Key='obs'; Aliases=@('obs','obsstudio','обс'); Processes=@('obs64','obs32'); Launch='obs' },
+  @{ Key='epic'; Aliases=@('epicgames','epicgameslauncher','эпик','эпикгеймс'); Processes=@('EpicGamesLauncher'); Launch='epic' },
+  @{ Key='winrar'; Aliases=@('winrar','винрар'); Processes=@('WinRAR'); Launch='winrar' },
   @{ Key='explorer'; Aliases=@('explorer','проводник'); Processes=@('explorer'); Launch='explorer' }
 )
 
@@ -76,10 +154,26 @@ foreach ($item in $targets) {
 }
 
 if ($operation -eq 'close') {
-  if (-not $target -or $target.Key -eq 'explorer') {
-    $result = @{ ok=$false; code='unsupported_close'; message='Не могу безопасно закрыть это приложение по имени. Уточните его название.' }
+  if ($target -and $target.Key -eq 'explorer') {
+    try {
+      $shellApp = New-Object -ComObject Shell.Application
+      $closed = 0
+      foreach ($window in @($shellApp.Windows())) { try { $window.Quit(); $closed++ } catch { } }
+      if ($closed -gt 0) { $result = @{ ok=$true; code='explorer_windows_closed'; message='Окна Проводника закрыты; рабочий стол и панель задач продолжают работать.' } }
+      else { $result = @{ ok=$false; code='not_running'; message='Открытых окон Проводника нет.' } }
+    } catch { $result = @{ ok=$false; code='close_failed'; message=$_.Exception.Message } }
   } else {
-    $procs = @(Get-Process -Name $target.Processes -ErrorAction SilentlyContinue)
+    if ($target) {
+      $procs = @(Get-Process -Name $target.Processes -ErrorAction SilentlyContinue)
+    } else {
+      $procs = @(Get-Process -ErrorAction SilentlyContinue | Where-Object {
+        $processName = Normalize-AppName $_.ProcessName
+        $windowTitle = Normalize-AppName $_.MainWindowTitle
+        $_.Id -ne $PID -and $_.MainWindowHandle -ne 0 -and $processName.Length -ge 3 -and
+          ($processName -eq $n -or $processName.Contains($n) -or $n.Contains($processName) -or
+           ($windowTitle.Length -ge 3 -and ($windowTitle.Contains($n) -or $n.Contains($windowTitle))))
+      })
+    }
     if ($procs.Count -eq 0) {
       $result = @{ ok=$false; code='not_running'; message='Это приложение сейчас не запущено.' }
     } else {
@@ -295,8 +389,48 @@ async function handleWindowsAppCommand(rawText) {
     return { handled: true, text: 'Завершаю работу JARVIS.' };
   }
 
-  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\s+(.+)$/iu);
-  const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\s+(.+)$/iu);
+  const folderCloseMatch = clean.match(/^(?:закрой|закрыть|закрыл|закрыла|закрыли|close)\s+(?:папку|каталог|folder)\s+(.+)$/iu);
+  const folderOpenMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|покажи|open)\s+(?:папку|каталог|folder)\s+(.+)$/iu);
+  const commonFolderMatch = clean.match(/^(?:открой|открыть|открыл|открыла|покажи|open)\s+(рабочий\s+стол|загрузки|документы|фото\s+и\s+видео|фото|картинки|изображения|видео|музыка|desktop|downloads|documents|pictures|videos|music)$/iu);
+  if (folderCloseMatch || folderOpenMatch || commonFolderMatch) {
+    const folderName = cleanWindowsTarget((folderCloseMatch || folderOpenMatch || commonFolderMatch)[1]);
+    const folderOperation = folderCloseMatch ? 'close' : 'open';
+    const folderResult = await runWindowsAppAction(folderOperation, 'folder:' + folderName);
+    if (folderResult.ok) {
+      recordActivity((folderOperation === 'open' ? 'Открыта папка: ' : 'Закрыта папка: ') + folderName, 'success');
+      return { handled: true, text: (folderOperation === 'open' ? 'Открываю папку «' : 'Закрываю папку «') + folderName + '».' };
+    }
+    return { handled: true, text: (folderOperation === 'open' ? 'Не удалось открыть папку «' : 'Не удалось закрыть папку «') + folderName + '». ' + (folderResult.message || '') };
+  }
+
+  const websiteOpenMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|зайди\s+на|перейди\s+на|open|go\s+to)\s+(?:сайт\s+)?(.+)$/iu);
+  if (websiteOpenMatch) {
+    const rawSite = websiteOpenMatch[1].trim().replace(/[.!?,;:]+$/g, '');
+    const siteKey = rawSite.toLowerCase().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/.*$/g, '').replace(/[._\-\s]/g, '');
+    const siteMap = {
+      'youtube': 'https://www.youtube.com', 'youtubecom': 'https://www.youtube.com',
+      'ютуб': 'https://www.youtube.com', 'ютубком': 'https://www.youtube.com',
+      'browser': 'https://www.google.com', 'браузер': 'https://www.google.com',
+      'google': 'https://www.google.com', 'googlecom': 'https://www.google.com', 'гугл': 'https://www.google.com',
+      'yandex': 'https://ya.ru', 'yandexru': 'https://ya.ru', 'яндекс': 'https://ya.ru',
+      'vk': 'https://vk.com', 'vkcom': 'https://vk.com', 'вк': 'https://vk.com', 'вконтакте': 'https://vk.com',
+      'twitch': 'https://www.twitch.tv', 'twitchtv': 'https://www.twitch.tv',
+      'github': 'https://github.com', 'githubcom': 'https://github.com', 'гитхаб': 'https://github.com',
+      'gmail': 'https://mail.google.com', 'gmailcom': 'https://mail.google.com', 'почта': 'https://mail.google.com'
+    };
+    let url = siteMap[siteKey] || '';
+    if (!url && /^(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|ru|de|org|net|io|tv|app|ai|co|me|info|dev|gg|uk|fr|pl|ua|by)(?:\/[^\s]*)?$/i.test(rawSite)) {
+      url = /^https?:\/\//i.test(rawSite) ? rawSite : 'https://' + rawSite;
+    }
+    if (url) {
+      await openUrl(url);
+      recordActivity('Открыт сайт: ' + rawSite, 'success');
+      return { handled: true, text: 'Открываю ' + rawSite + ' в браузере.' };
+    }
+  }
+
+  const openMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|запусти|запустить|запустил|запустила|запустили|включи|включить|включил|включила|open|launch|start)\s+(.+)$/iu);
+  const closeMatch = clean.match(/^(?:закрой|закрыть|закрыл|закрыла|закрыли|закрыло|выключи|выключить|выключил|выключила|выключили|заверши|завершить|завершил|завершила|завершили|close|closed|quit|exit)\s+(.+)$/iu);
   const match = openMatch || closeMatch;
   if (!match) return { handled: false };
 
@@ -334,7 +468,7 @@ if command_hook not in main:
 main = main.replace(command_hook, command_hook_new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.3"
+package["version"] = "1.5.4"
 main_path.write_text(main, encoding="utf-8")
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -343,7 +477,15 @@ assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
+assert "[^\\p{L}\\p{N}]" in main
+assert "youtube" in main.lower() and "ютуб" in main.lower()
+assert "folderCloseMatch" in main and "folderOpenMatch" in main
+assert "закрыл|закрыла|закрыли" in main
+assert "открыл|открыла|открыли" in main
+assert "explorer_windows_closed" in main
+assert package["version"] == "1.5.4"
+
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
 assert package["version"] == "1.5.3"
-print("Applied JARVIS 1.5.3 Windows app controls and no-key search fallback.")
+print("Applied JARVIS 1.5.4 targeted Windows app, site, and folder command expansion.")
