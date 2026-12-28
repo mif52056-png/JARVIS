@@ -36,7 +36,7 @@ main = main.replace(old, new, 1)
 
 local_conversation_code = r'''
 function stripWakeWord(value) {
-  return String(value || '').trim().replace(/^(?:(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\s:;.!?—-]*)/iu, '').trim();
+  return String(value || '').trim().replace(/^(?:(?:эй\s+)?(?:aurel|аурел|аурэль)[,\s:;.!?—-]*)/iu, '').trim();
 }
 function isExplicitWebSearch(value) {
   const q = stripWakeWord(value);
@@ -443,7 +443,7 @@ function cleanWindowsTarget(value) {
 }
 
 async function handleWindowsAppCommand(rawText) {
-  const clean = String(rawText || '').trim().replace(/^(?:(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\s:;.!?—-]*)/iu, '').trim();
+  const clean = String(rawText || '').trim().replace(/^(?:(?:эй\s+)?(?:aurel|аурел|аурэль)[,\s:;.!?—-]*)/iu, '').trim();
   if (!clean) return { handled: false };
 
   if (/^(?:сверни(?:сь)?|свернуть|минимизируй|minimize)(?:\s+(?:(?:это|текущее|главное)\s+)?(?:окно|окна|приложение|aurel|desktop|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
@@ -543,6 +543,8 @@ main = main.replace(command_hook, command_hook_new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
 package["version"] = "1.5.5"
+package.setdefault("build", {})["artifactName"] = "AUREL-Setup-${version}-x64.${ext}"
+package["build"].setdefault("nsis", {})["shortcutName"] = "AUREL"
 main_path.write_text(main, encoding="utf-8")
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
@@ -570,10 +572,12 @@ assert "закрыл|закрыла|закрыли" in main
 assert "открыл|открыла|открыли" in main
 assert "explorer_windows_closed" in main
 assert package["version"] == "1.5.5"
+assert package["build"]["artifactName"] == "AUREL-Setup-${version}-x64.${ext}"
+assert "aurel|аурел|аурэль" in main.lower()
 
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
 assert "сверни(?:сь)?" in main
 assert "minimize" in main
 assert package["version"] == "1.5.5"
-print("Applied JARVIS 1.5.4 targeted Windows app, site, and folder command expansion.")
+print("Applied AUREL 1.5.5 targeted Windows app, site, and folder command expansion.")
