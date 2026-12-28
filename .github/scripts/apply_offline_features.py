@@ -527,9 +527,7 @@ async function handleWindowsAppCommand(rawText) {
 '''
 
 # Let explicit Windows app/window commands run before legacy search fallbacks.
-built_in_marker = "async function handleBuiltInCommand(text) {
-  const personalMemory = await handleAurelMemoryCommand(text);
-  if (personalMemory.handled) return personalMemory;"
+built_in_marker = "async function handleBuiltInCommand(text) {"
 if built_in_marker not in main:
     raise SystemExit("Не найден обработчик встроенных команд Windows.")
 main = main.replace(
@@ -537,8 +535,8 @@ main = main.replace(
     windows_command_code + "\n" + built_in_marker,
     1,
 )
-command_hook = "async function handleBuiltInCommand(text) {\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
-command_hook_new = "async function handleBuiltInCommand(text) {\n  const windowsCommand = await handleWindowsAppCommand(text);\n  if (windowsCommand.handled) return windowsCommand;\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook = "async function handleBuiltInCommand(text) {\n  const personalMemory = await handleAurelMemoryCommand(text);\n  if (personalMemory.handled) return personalMemory;\n  const windowsCommand = await handleWindowsAppCommand(text);\n  if (windowsCommand.handled) return windowsCommand;\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
+command_hook_new = command_hook
 if command_hook not in main:
     raise SystemExit("Не найдено место для подключения команд открытия/закрытия приложений.")
 main = main.replace(command_hook, command_hook_new, 1)
