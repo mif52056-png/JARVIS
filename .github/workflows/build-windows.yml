@@ -59,13 +59,13 @@ jobs:
         shell: pwsh
         run: |
           python .github/scripts/apply_quality_patch.py
-          if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS 1.6.1 quality patch failed." }
+          if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS 1.6.2 quality patch failed." }
 
       - name: Verify release version
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.6.1") { throw "Expected JARVIS 1.6.1 package, got $($package.version)." }
+          if ($package.version -ne "1.6.2") { throw "Expected JARVIS 1.6.2 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -160,6 +160,10 @@ jobs:
           [void][System.Management.Automation.Language.Parser]::ParseInput($match.Groups[1].Value, [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; throw "Windows app-action PowerShell syntax check failed." }
           Write-Host "Windows app-action PowerShell parsed successfully."
+          $normalized = [regex]::Replace("Блокнот 123", '[^\p{L}\p{N}]', '')
+          if ($normalized -ne "Блокнот123") { throw "Unicode app-name normalization failed: $normalized" }
+          Write-Host "Unicode app-name normalization passed."
+
 
       - name: Build Windows x64 installer
         shell: pwsh
@@ -184,8 +188,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --model-en "$voiceRoot/model/vosk-model-small-en-us-0.15" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.6.1-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.6.1-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.6.2-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.6.2-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
