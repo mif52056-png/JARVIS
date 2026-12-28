@@ -448,19 +448,19 @@ async function handleWindowsAppCommand(rawText) {
 
   if (/^(?:сверни(?:сь)?|свернуть|минимизируй|minimize)(?:\s+(?:(?:это|текущее|главное)\s+)?(?:окно|окна|приложение|aurel|desktop|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
-    return { handled: true, text: 'Сворачиваю окно JARVIS.' };
+    return { handled: true, text: 'Сворачиваю окно AUREL.' };
   }
   if (/^(?:разверни|развернуть|максимизируй|раскрой|maximize)(?:\s+(?:(?:это|текущее|главное)\s+)?(?:окно|окна|приложение|aurel|desktop|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.maximize(); mainWindow.focus(); }
-    return { handled: true, text: 'Разворачиваю окно JARVIS.' };
+    return { handled: true, text: 'Разворачиваю окно AUREL.' };
   }
   if (/^(?:восстанови|верни)(?:\s+(?:обычный\s+размер\s+)?(?:окно|окна|приложение|aurel|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.unmaximize(); mainWindow.focus(); }
     return { handled: true, text: 'Возвращаю обычный размер окна.' };
   }
-  if (/^(?:закрой|выключи|заверши|выход из)\s+(?:джарвис|jarvis|приложение)\s*$/iu.test(clean)) {
+  if (/^(?:закрой|выключи|заверши|выход из)\s+(?:aurel|аурел|аурэль|джарвис|jarvis|приложение)\s*$/iu.test(clean)) {
     app.quit();
-    return { handled: true, text: 'Завершаю работу JARVIS.' };
+    return { handled: true, text: 'Завершаю работу AUREL.' };
   }
 
   const folderCloseMatch = clean.match(/^(?:закрой|закрыть|закрыл|закрыла|закрыли|close)\s+(?:папку|каталог|folder)\s+(.+)$/iu);
