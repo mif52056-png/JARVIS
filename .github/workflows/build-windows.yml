@@ -149,7 +149,8 @@ jobs:
           $normalized = Normalize-AppName "Блокнот 123"
           if ($normalized -ne "блокнот123") { throw "Russian app-name normalization failed: $normalized" }
           if ($main -notmatch "youtube" -or $main -notmatch "folderOpenMatch" -or $main -notmatch "закрыл|закрыла|закрыли") { throw "Website, folder, or natural Russian command routes are missing." }
-          Write-Host "PowerShell parsing and Russian app-name normalization passed."
+          if ($main -notmatch "'-File', scriptFile" -or $main -notmatch "fs.writeFileSync\\(scriptFile" -or $main -match "child.stdin.end\\(WINDOWS_APP_ACTION_SCRIPT") { throw "PowerShell must use a UTF-8 temporary script file, not a long command-line or stdin payload." }
+          Write-Host "PowerShell parsing, Unicode matching, and safe script-file launch passed."
 
       - name: Build Windows x64 installer
         shell: pwsh
