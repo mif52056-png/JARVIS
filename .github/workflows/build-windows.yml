@@ -2,7 +2,7 @@ name: Build JARVIS Windows installer
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'maintenance/1.5.4-command-expansion']
     paths:
       - "package.json"
       - "main.js"
@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.5.3") { throw "Expected JARVIS 1.5.3 package, got $($package.version)." }
+          if ($package.version -ne "1.5.4") { throw "Expected JARVIS 1.5.4 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -143,7 +143,13 @@ jobs:
           $errors = $null
           [void][System.Management.Automation.Language.Parser]::ParseInput($match.Groups[1].Value, [ref]$tokens, [ref]$errors)
           if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; throw "Windows app-action PowerShell syntax check failed." }
-          Write-Host "Windows app-action PowerShell parsed successfully."
+          $normalizeMatch = [regex]::Match($match.Groups[1].Value, '(?s)function Normalize-AppName\(\[string\]\$value\)\s*\{.*?\n\}')
+          if (-not $normalizeMatch.Success) { throw "Unicode application-name normalizer was not embedded." }
+          . ([scriptblock]::Create($normalizeMatch.Value))
+          $normalized = Normalize-AppName "Блокнот 123"
+          if ($normalized -ne "блокнот123") { throw "Russian app-name normalization failed: $normalized" }
+          if ($main -notmatch "youtube" -or $main -notmatch "folderOpenMatch" -or $main -notmatch "закрыл\|закрыла\|закрыли") { throw "Website, folder, or natural Russian command routes are missing." }
+          Write-Host "PowerShell parsing and Russian app-name normalization passed."
 
       - name: Build Windows x64 installer
         shell: pwsh
@@ -167,8 +173,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.3-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.3-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.4-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.4-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
