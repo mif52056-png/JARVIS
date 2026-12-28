@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const api = window.(?:aurel|аурел|аурэль);
+  const api = window.jarvis;
   const $ = (selector, root = document) => root.querySelector(selector);
   const state = { page: 'home', data: null, busy: false, wakeUntil: 0, voiceAudio: null, pendingSpeechText: '', voiceOff: null, voiceState: 'starting', microphoneDevices: [] };
   const pageMeta = {
@@ -196,7 +196,7 @@
   function handleRecognizedSpeech(rawText) {
     const text = String(rawText || '').toLowerCase().replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
     if (!text) return;
-    const wake = text.match(/^(?:эй\s+)?(?:Aurel|(?:aurel|аурел|аурэль)|Aurel|(?:aurel|аурел|аурэль))(?=$|[\s,.:;!?—-])[\s,.:;!?—-]*(.*)$/iu);
+    const wake = text.match(/^(?:эй\s+)?(?:aurel|аурел|аурэль)(?=$|[\s,.:;!?—-])[\s,.:;!?—-]*(.*)$/iu);
     if (wake) {
       const command = String(wake[1] || '').trim();
       if (!command) {
