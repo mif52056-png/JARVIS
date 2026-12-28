@@ -47,7 +47,7 @@ function Normalize-AppName([string]$value) {
   if ([string]::IsNullOrWhiteSpace($value)) { return '' }
   $normalized = $value.Normalize([Text.NormalizationForm]::FormKD).ToLowerInvariant()
   $normalized = [regex]::Replace($normalized, '\p{Mn}', '')
-  return [regex]::Replace($normalized, '[^a-z0-9а-яё]', '')
+  return [regex]::Replace($normalized, '[^\p{L}\p{N}]', '')
 }
 
 $n = Normalize-AppName $q
@@ -338,7 +338,7 @@ async function handleWindowsAppCommand(rawText) {
     return { handled: true, text: 'Завершаю работу JARVIS.' };
   }
 
-  const folderMatch = clean.match(/^(?:открой|открыть|покажи|open)\\s+(?:папку|каталог|folder)\\s+(.+)$/iu);
+  const folderMatch = clean.match(/^(?:открой|открыть|покажи|open)\s+(?:папку|каталог|folder)\s+(.+)$/iu);
   if (folderMatch) {
     const folderName = cleanWindowsTarget(folderMatch[1]);
     const folderResult = await runWindowsAppAction('open', 'folder:' + folderName);
@@ -349,8 +349,8 @@ async function handleWindowsAppCommand(rawText) {
     return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };
   }
 
-  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\s+(.+)$/iu);
-  const closeMatch = clean.match(/^(?:закрой|закрыть|выключи|выключить|заверши|завершить|close|quit)\s+(.+)$/iu);
+  const openMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|запусти|запустить|запустил|запустила|запустили|включи|включить|включил|включила|open|launch|start)\s+(.+)$/iu);
+  const closeMatch = clean.match(/^(?:закрой|закрыть|закрыл|закрыла|закрыли|закрыло|выключи|выключить|выключил|выключила|выключили|заверши|завершить|завершил|завершила|завершили|close|closed|quit|exit)\s+(.+)$/iu);
   const match = openMatch || closeMatch;
   if (!match) return { handled: false };
 
@@ -397,6 +397,10 @@ assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
+assert "[^\\p{L}\\p{N}]" in main
+assert "[^a-z0-9а-яё]" not in main
+assert "закрыл|закрыла|закрыли" in main
+assert "открыл|открыла|открыли" in main
 assert "'-Command', '-'" in main
 assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
 assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8')" in main
