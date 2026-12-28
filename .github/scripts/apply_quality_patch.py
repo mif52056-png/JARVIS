@@ -223,7 +223,7 @@ common_folders = r"""  const commonFolderMatch = clean.match(/^(?:открой|�
     return { handled: true, text: 'Не удалось найти или открыть папку «' + folderName + '». ' + (folderResult.message || '') };
   }
 """
-open_match = "  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\s+(.+)$/iu);"
+open_match = "  const openMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|запусти|запустить|запустил|запустила|запустили|включи|включить|включил|включила|open|launch|start)\\s+(.+)$/iu);"
 main = replace_once(main, open_match, common_folders + open_match, "standard folder shortcuts")
 
 # English aliases for standard Windows folders.
