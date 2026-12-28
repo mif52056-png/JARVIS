@@ -582,7 +582,7 @@ def main() -> int:
         with stream:
             emit({
                 "type": "ready",
-                "message": "Офлайн-микрофон активен. Скажите «Джарвис» и команду.",
+                "message": "Офлайн-микрофон активен. Скажите «Aurel» и команду.",
                 "sampleRate": sample_rate,
                 "device": device["name"],
                 "deviceKey": device["key"],
