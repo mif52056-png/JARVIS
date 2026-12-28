@@ -40,7 +40,7 @@ function stripWakeWord(value) {
 }
 function isExplicitWebSearch(value) {
   const q = stripWakeWord(value);
-  return /^(?:найди(?:\s+мне)?\s+в\s+интернете|поищи(?:\s+мне)?\s+в\s+интернете|загугли|выполни\s+поиск|ищи\s+в\s+интернете|search\s+(?:the\s+)?web|google\s+search)\b/iu.test(q);
+  return /^(?:найди(?:\s+мне)?\s+в\s+интернете|поищи(?:\s+мне)?\s+в\s+интернете|загугли|выполни\s+поиск|ищи\s+в\s+интернете|search\s+(?:the\s+)?web|google\s+search)(?:\s|$)/iu.test(q);
 }
 function readAurelMemory() {
   try {
