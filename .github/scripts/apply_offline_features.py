@@ -95,7 +95,7 @@ if ($q.StartsWith('folder:')) {
   }
   if ($folderPath -and (Test-Path -LiteralPath $folderPath -PathType Container)) {
     if ($operation -eq 'open') {
-      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList @($folderPath)
+      Start-Process -FilePath (Join-Path $env:WINDIR 'explorer.exe') -ArgumentList ('"' + $folderPath + '"')
       $result = @{ ok=$true; code='folder_opened'; message='Папка открыта.' }
     } else {
       try {
@@ -492,6 +492,7 @@ assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
 assert "[^\\p{L}\\p{N}]" in main
 assert "youtube" in main.lower() and "ютуб" in main.lower()
 assert "folderCloseMatch" in main and "folderOpenMatch" in main
+assert 'ArgumentList (\'"\' + $folderPath + \'"\')' in main
 assert "закрыл|закрыла|закрыли" in main
 assert "открыл|открыла|открыли" in main
 assert "explorer_windows_closed" in main
