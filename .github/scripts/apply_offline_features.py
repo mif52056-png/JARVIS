@@ -492,7 +492,7 @@ assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
 assert "[^\\p{L}\\p{N}]" in main
 assert "youtube" in main.lower() and "ютуб" in main.lower()
 assert "folderCloseMatch" in main and "folderOpenMatch" in main
-assert 'ArgumentList (\'"\' + $folderPath + \'"\')' in main
+assert "ArgumentList ('\"' + $folderPath + '\"')" in main
 assert "закрыл|закрыла|закрыли" in main
 assert "открыл|открыла|открыли" in main
 assert "explorer_windows_closed" in main
