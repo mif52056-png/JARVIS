@@ -148,7 +148,7 @@ jobs:
           . ([scriptblock]::Create($normalizeMatch.Value))
           $normalized = Normalize-AppName "Блокнот 123"
           if ($normalized -ne "блокнот123") { throw "Russian app-name normalization failed: $normalized" }
-          if ($main -notmatch "youtube" -or $main -notmatch "folderOpenMatch" -or $main -notmatch "закрыл\|закрыла\|закрыли") { throw "Website, folder, or natural Russian command routes are missing." }
+          if ($main -notmatch "youtube" -or $main -notmatch "folderOpenMatch" -or $main -notmatch "закрыл|закрыла|закрыли") { throw "Website, folder, or natural Russian command routes are missing." }
           Write-Host "PowerShell parsing and Russian app-name normalization passed."
 
       - name: Build Windows x64 installer
