@@ -315,18 +315,13 @@ function runWindowsAppAction(action, query) {
       resolve({ ok: false, code: 'unsupported_os', message: 'Управление приложениями доступно только в Windows.' });
       return;
     }
-    let encoded;
-    try {
-      encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT, 'utf16le').toString('base64');
-    } catch (error) {
-      resolve({ ok: false, code: 'encode_failed', message: error.message });
-      return;
-    }
     let child;
     try {
-      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encoded], {
+      // PowerShell -EncodedCommand exceeds the Windows command-line limit for this expanded script.
+      // Pass the script on stdin so opening apps/folders never fails with ENAMETOOLONG.
+      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], {
         windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
+        stdio: ['pipe', 'pipe', 'pipe'],
         env: { ...process.env, JARVIS_APP_ACTION: action, JARVIS_APP_QUERY: query }
       });
     } catch (error) {
@@ -347,8 +342,10 @@ function runWindowsAppAction(action, query) {
       finish({ ok: false, code: 'timeout', message: 'Windows не ответила на команду вовремя. Повторите её.' });
     }, 15000);
     if (typeof timer.unref === 'function') timer.unref();
+    child.stdin.on('error', error => finish({ ok: false, code: 'stdin_failed', message: error.message }));
     child.stdout.on('data', chunk => { if (stdout.length < 12000) stdout += String(chunk); });
     child.stderr.on('data', chunk => { if (stderr.length < 4000) stderr += String(chunk); });
+    child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8');
     child.once('error', error => finish({ ok: false, code: 'spawn_failed', message: error.message }));
     child.once('close', code => {
       const lines = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -477,6 +474,10 @@ assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
+assert "'-Command', '-'" in main
+assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8')" in main
+assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
+
 assert "[^\\p{L}\\p{N}]" in main
 assert "youtube" in main.lower() and "ютуб" in main.lower()
 assert "folderCloseMatch" in main and "folderOpenMatch" in main
