@@ -316,15 +316,23 @@ function runWindowsAppAction(action, query) {
       return;
     }
     let child;
+    let scriptFile = '';
+    let fs;
     try {
-      // PowerShell -EncodedCommand exceeds the Windows command-line limit for this expanded script.
-      // Pass the script on stdin so opening apps/folders never fails with ENAMETOOLONG.
-      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', '-'], {
+      // A UTF-8-BOM temp script avoids both Windows command-line length limits
+      // and locale-dependent decoding of Russian commands sent through stdin.
+      fs = require('node:fs');
+      const os = require('node:os');
+      const path = require('node:path');
+      scriptFile = path.join(os.tmpdir(), 'jarvis-app-action-' + process.pid + '-' + Date.now() + '.ps1');
+      fs.writeFileSync(scriptFile, '\\uFEFF' + WINDOWS_APP_ACTION_SCRIPT, { encoding: 'utf8' });
+      child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptFile], {
         windowsHide: true,
-        stdio: ['pipe', 'pipe', 'pipe'],
+        stdio: ['ignore', 'pipe', 'pipe'],
         env: { ...process.env, JARVIS_APP_ACTION: action, JARVIS_APP_QUERY: query }
       });
     } catch (error) {
+      if (fs && scriptFile) { try { fs.unlinkSync(scriptFile); } catch (_) {} }
       resolve({ ok: false, code: 'spawn_failed', message: error.message });
       return;
     }
@@ -335,6 +343,7 @@ function runWindowsAppAction(action, query) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      if (scriptFile) { try { fs.unlinkSync(scriptFile); } catch (_) {} }
       resolve(value);
     };
     const timer = setTimeout(() => {
@@ -342,10 +351,8 @@ function runWindowsAppAction(action, query) {
       finish({ ok: false, code: 'timeout', message: 'Windows не ответила на команду вовремя. Повторите её.' });
     }, 15000);
     if (typeof timer.unref === 'function') timer.unref();
-    child.stdin.on('error', error => finish({ ok: false, code: 'stdin_failed', message: error.message }));
     child.stdout.on('data', chunk => { if (stdout.length < 12000) stdout += String(chunk); });
     child.stderr.on('data', chunk => { if (stderr.length < 4000) stderr += String(chunk); });
-    child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8');
     child.once('error', error => finish({ ok: false, code: 'spawn_failed', message: error.message }));
     child.once('close', code => {
       const lines = stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
@@ -474,8 +481,10 @@ assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
-assert "'-Command', '-'" in main
-assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT, 'utf8')" in main
+assert "'-File', scriptFile" in main
+assert "fs.writeFileSync(scriptFile" in main
+assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT" not in main
+assert "'-File', scriptFile" in main
 assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
 
 assert "[^\\p{L}\\p{N}]" in main
