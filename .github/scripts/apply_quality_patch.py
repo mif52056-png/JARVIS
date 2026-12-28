@@ -21,14 +21,14 @@ main = replace_once(main, bad_folder_regex, good_folder_regex, "folder command r
 
 main = replace_once(
     main,
-    "  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\s+(.+)$/iu);",
+    "  const openMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|запусти|запустить|запустил|запустила|запустили|включи|включить|включил|включила|open|launch|start)\\s+(.+)$/iu);",
     "  const folderCloseMatch = clean.match(/^(?:закрой|закрыть|close)\\s+(?:папку|каталог|folder)\\s+(.+)$/iu);\n"
     "  if (folderCloseMatch) {\n"
     "    const folderName = cleanWindowsTarget(folderCloseMatch[1]);\n"
     "    const folderResult = await runWindowsAppAction('close', 'folder:' + folderName);\n"
     "    return { handled: true, text: folderResult.ok ? 'Закрываю папку «' + folderName + '».' : (folderResult.message || 'Не удалось закрыть папку «' + folderName + '».') };\n"
     "  }\n"
-    "  const openMatch = clean.match(/^(?:открой|открыть|запусти|запустить|включи|включить|open|launch)\\s+(.+)$/iu);",
+    "  const openMatch = clean.match(/^(?:открой|открыть|открыл|открыла|открыли|запусти|запустить|запустил|запустила|запустили|включи|включить|включил|включила|open|launch|start)\\s+(.+)$/iu);",
     "close folder command",
 )
 
