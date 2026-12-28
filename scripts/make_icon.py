@@ -36,13 +36,11 @@ for y in range(H):
             green = int(green * (1 - blend) + core[1] * blend)
             blue = int(blue * (1 - blend) + core[2] * blend)
 
-        stem = 122 <= x <= 139 and 87 <= y <= 160
-        cap = 104 <= x <= 139 and 87 <= y <= 103
-        hook = (
-            (104 <= x <= 128 and 151 <= y <= 168)
-            or ((x - 111) ** 2 + (y - 151) ** 2 <= 17 ** 2 and x <= 124 and y >= 145)
-        )
-        if stem or cap or hook:
+        # Original AUREL monogram: two diagonal legs and a crossbar.
+        left_leg = abs(x - (128 - (190 - y) / 1.55)) <= 5 and 76 <= y <= 180
+        right_leg = abs(x - (128 + (190 - y) / 1.55)) <= 5 and 76 <= y <= 180
+        crossbar = 104 <= x <= 152 and 125 <= y <= 134
+        if left_leg or right_leg or crossbar:
             red, green, blue = 248, 235, 211
 
         for angle in range(0, 360, 45):
@@ -68,4 +66,4 @@ png += png_chunk(b"IEND", b"")
 ico_header = struct.pack("<HHH", 0, 1, 1)
 ico_entry = struct.pack("<BBBBHHII", 0, 0, 0, 0, 1, 32, len(png), 22)
 Path("assets/jarvis.ico").write_bytes(ico_header + ico_entry + png)
-print("Generated graphite/champagne JARVIS icon:", len(ico_header + ico_entry + png), "bytes")
+print("Generated graphite/champagne AUREL icon:", len(ico_header + ico_entry + png), "bytes")
