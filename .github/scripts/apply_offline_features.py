@@ -483,6 +483,8 @@ assert "CloseMainWindow()" in main
 assert "Get-StartApps" in main
 assert "'-File', scriptFile" in main
 assert "fs.writeFileSync(scriptFile" in main
+assert "fs.writeFileSync(scriptFile, '\\uFEFF'" in main
+assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT" not in main
 assert "child.stdin.end(WINDOWS_APP_ACTION_SCRIPT" not in main
 assert "'-File', scriptFile" in main
 assert "encoded = Buffer.from(WINDOWS_APP_ACTION_SCRIPT" not in main
