@@ -532,7 +532,7 @@ if built_in_marker not in main:
     raise SystemExit("Не найден обработчик встроенных команд Windows.")
 main = main.replace(
     built_in_marker,
-    windows_command_code + "\n" + built_in_marker,
+    local_conversation_code + "\n" + windows_command_code + "\n" + built_in_marker,
     1,
 )
 command_hook = "async function handleBuiltInCommand(text) {\n  const q = text.toLowerCase().replace(/[!?.,]/g, '').trim();"
