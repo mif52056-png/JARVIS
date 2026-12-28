@@ -487,5 +487,5 @@ assert package["version"] == "1.5.4"
 
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
-assert package["version"] == "1.5.3"
+assert package["version"] == "1.5.4"
 print("Applied JARVIS 1.5.4 targeted Windows app, site, and folder command expansion.")
