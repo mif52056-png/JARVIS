@@ -20,13 +20,13 @@ new = """    const builtIn = await handleBuiltInCommand(text);
     let answer;
     if (builtIn.handled) {
       answer = builtIn.text;
-    } else if (!getApiKey()) {
-      // Search stays local/browser-based without repeating API-key notices on every query.
-      const query = text.replace(/^(?:эй\\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\\s]+/i, '').trim();
-      const searchText = query || text;
+    } else if (isExplicitWebSearch(text)) {
+      const searchText = stripWakeWord(text).replace(/^(?:найди(?:\s+мне)?\s+в\s+интернете|поищи(?:\s+мне)?\s+в\s+интернете|загугли|выполни\s+поиск|ищи\s+в\s+интернете|search\s+(?:the\s+)?web|google\s+search)\s*/iu, '').trim();
       await openUrl('https://www.google.com/search?q=' + encodeURIComponent(searchText));
-      recordActivity('Интернет-поиск без API: ' + searchText, 'success');
+      recordActivity('Интернет-поиск: ' + searchText, 'success');
       answer = 'Открыл результаты поиска в браузере: ' + searchText + '.';
+    } else if (!getApiKey()) {
+      answer = localConversationReply(text);
     } else {
       answer = await askModel();
     }"""
@@ -34,6 +34,76 @@ if old not in main:
     raise SystemExit("Не найден точный участок askModel в main.js; сборка остановлена.")
 main = main.replace(old, new, 1)
 
+local_conversation_code = r'''
+function stripWakeWord(value) {
+  return String(value || '').trim().replace(/^(?:(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\s:;.!?—-]*)/iu, '').trim();
+}
+function isExplicitWebSearch(value) {
+  const q = stripWakeWord(value);
+  return /^(?:найди(?:\s+мне)?\s+в\s+интернете|поищи(?:\s+мне)?\s+в\s+интернете|загугли|выполни\s+поиск|ищи\s+в\s+интернете|search\s+(?:the\s+)?web|google\s+search)\b/iu.test(q);
+}
+function readAurelMemory() {
+  try {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const file = path.join(app.getPath('userData'), 'aurel-memory.json');
+    if (!fs.existsSync(file)) return { displayName: '', facts: [] };
+    const value = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return { displayName: String(value.displayName || ''), facts: Array.isArray(value.facts) ? value.facts.slice(-100) : [] };
+  } catch (_) { return { displayName: '', facts: [] }; }
+}
+function writeAurelMemory(memory) {
+  try {
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const dir = app.getPath('userData');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'aurel-memory.json'), JSON.stringify(memory, null, 2), 'utf8');
+    return true;
+  } catch (error) {
+    console.error('[AUREL memory]', error);
+    return false;
+  }
+}
+function localConversationReply(rawText) {
+  const q = stripWakeWord(rawText).toLowerCase().replace(/[!?.,]/g, '').trim();
+  const memory = readAurelMemory();
+  const name = memory.displayName;
+  if (/^(?:как\s+дела|как\s+ты|как\s+поживаешь|how\s+are\s+you)$/iu.test(q)) {
+    return (name ? name + ', ' : '') + 'всё работает штатно. Я на связи и готов помочь.';
+  }
+  if (/^(?:как\s+меня\s+зовут|моё\s+имя|мое\s+имя|what\s+is\s+my\s+name)$/iu.test(q)) {
+    return name ? 'Ты просил называть тебя ' + name + '.' : 'Ты ещё не говорил, как к тебе обращаться.';
+  }
+  if (/^(?:что\s+ты\s+обо\s+мне\s+помнишь|что\s+ты\s+помнишь)$/iu.test(q)) {
+    return memory.facts.length ? 'Я помню: ' + memory.facts.join('; ') + '.' : 'Пока у меня нет сохранённых заметок о тебе.';
+  }
+  return 'Я услышал: «' + stripWakeWord(rawText) + '». Для свободного диалога подключи ИИ в настройках. Поиск в интернете запускается только по прямой просьбе найти информацию.';
+}
+async function handleAurelMemoryCommand(rawText) {
+  const q = stripWakeWord(rawText);
+  const nameMatch = q.match(/^(?:называй\s+меня|зови\s+меня|обращайся\s+ко\s+мне\s+как|запомни\s+что\s+меня\s+зовут)\s+(.+)$/iu);
+  if (nameMatch) {
+    const name = nameMatch[1].trim().replace(/[.!?,;:]+$/g, '').slice(0, 60);
+    if (!name) return { handled: true, text: 'Скажи, как именно тебя называть.' };
+    const memory = readAurelMemory();
+    memory.displayName = name;
+    if (!writeAurelMemory(memory)) return { handled: true, text: 'Не получилось сохранить имя. Проверь доступ к папке данных приложения.' };
+    return { handled: true, text: 'Хорошо. Буду называть тебя «' + name + '». Я сохранил это и после перезапуска.' };
+  }
+  const factMatch = q.match(/^(?:запомни|сохрани)\s+(?:что\s+)?(.+)$/iu);
+  if (factMatch) {
+    const fact = factMatch[1].trim().replace(/[.!?]+$/g, '').slice(0, 500);
+    if (!fact) return { handled: true, text: 'Скажи, что именно нужно запомнить.' };
+    const memory = readAurelMemory();
+    if (!memory.facts.includes(fact)) memory.facts.push(fact);
+    memory.facts = memory.facts.slice(-100);
+    if (!writeAurelMemory(memory)) return { handled: true, text: 'Не получилось сохранить заметку в памяти.' };
+    return { handled: true, text: 'Запомнил: ' + fact + '. Сохранено локально на этом компьютере.' };
+  }
+  return { handled: false };
+}
+'''
 windows_command_code = r'''
 const WINDOWS_APP_ACTION_SCRIPT = String.raw`
 $ErrorActionPreference = 'Stop'
@@ -376,15 +446,15 @@ async function handleWindowsAppCommand(rawText) {
   const clean = String(rawText || '').trim().replace(/^(?:(?:эй\s+)?(?:джарвис|жарвис|джарвес|jarvis)[,\s:;.!?—-]*)/iu, '').trim();
   if (!clean) return { handled: false };
 
-  if (/^(?:сверни|минимизируй)\s+(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
+  if (/^(?:сверни(?:сь)?|свернуть|минимизируй|minimize)(?:\s+(?:(?:это|текущее|главное)\s+)?(?:окно|окна|приложение|aurel|desktop|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
     return { handled: true, text: 'Сворачиваю окно JARVIS.' };
   }
-  if (/^(?:разверни|максимизируй|раскрой)\s+(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
+  if (/^(?:разверни|развернуть|максимизируй|раскрой|maximize)(?:\s+(?:(?:это|текущее|главное)\s+)?(?:окно|окна|приложение|aurel|desktop|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.maximize(); mainWindow.focus(); }
     return { handled: true, text: 'Разворачиваю окно JARVIS.' };
   }
-  if (/^(?:восстанови|верни)\s+(?:обычный\s+размер\s+)?(?:окно\s+)?(?:джарвис|приложение)?\s*$/iu.test(clean)) {
+  if (/^(?:восстанови|верни)(?:\s+(?:обычный\s+размер\s+)?(?:окно|окна|приложение|aurel|window|app))?(?:\s+пожалуйста)?\s*$/iu.test(clean)) {
     if (mainWindow && !mainWindow.isDestroyed()) { mainWindow.show(); mainWindow.unmaximize(); mainWindow.focus(); }
     return { handled: true, text: 'Возвращаю обычный размер окна.' };
   }
@@ -457,7 +527,9 @@ async function handleWindowsAppCommand(rawText) {
 '''
 
 # Let explicit Windows app/window commands run before legacy search fallbacks.
-built_in_marker = "async function handleBuiltInCommand(text) {"
+built_in_marker = "async function handleBuiltInCommand(text) {
+  const personalMemory = await handleAurelMemoryCommand(text);
+  if (personalMemory.handled) return personalMemory;"
 if built_in_marker not in main:
     raise SystemExit("Не найден обработчик встроенных команд Windows.")
 main = main.replace(
@@ -472,11 +544,14 @@ if command_hook not in main:
 main = main.replace(command_hook, command_hook_new, 1)
 
 package = json.loads(package_path.read_text(encoding="utf-8"))
-package["version"] = "1.5.4"
+package["version"] = "1.5.5"
 main_path.write_text(main, encoding="utf-8")
 package_path.write_text(json.dumps(package, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
-assert "Интернет-поиск без API" in main
+assert "isExplicitWebSearch(text)" in main
+assert "localConversationReply(text)" in main
+assert "handleAurelMemoryCommand(text)" in main
+assert "aurel-memory.json" in main
 assert "if (!getApiKey())" in main
 assert "async function handleWindowsAppCommand" in main
 assert "CloseMainWindow()" in main
@@ -496,9 +571,11 @@ assert "ArgumentList ('\"' + $folderPath + '\"')" in main
 assert "закрыл|закрыла|закрыли" in main
 assert "открыл|открыла|открыли" in main
 assert "explorer_windows_closed" in main
-assert package["version"] == "1.5.4"
+assert package["version"] == "1.5.5"
 
 assert "const windowsCommand = await handleWindowsAppCommand(text);" in main
 assert "Открыл результаты поиска в браузере: " in main
-assert package["version"] == "1.5.4"
+assert "сверни(?:сь)?" in main
+assert "minimize" in main
+assert package["version"] == "1.5.5"
 print("Applied JARVIS 1.5.4 targeted Windows app, site, and folder command expansion.")
