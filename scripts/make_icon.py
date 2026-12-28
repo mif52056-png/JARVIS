@@ -37,8 +37,8 @@ for y in range(H):
             blue = int(blue * (1 - blend) + core[2] * blend)
 
         # Original AUREL monogram: two diagonal legs and a crossbar.
-        left_leg = abs(x - (128 - (190 - y) / 1.55)) <= 5 and 76 <= y <= 180
-        right_leg = abs(x - (128 + (190 - y) / 1.55)) <= 5 and 76 <= y <= 180
+        left_leg = abs(x - (128 - (y - 65) / 1.55)) <= 5 and 76 <= y <= 180
+        right_leg = abs(x - (128 + (y - 65) / 1.55)) <= 5 and 76 <= y <= 180
         crossbar = 104 <= x <= 152 and 125 <= y <= 134
         if left_leg or right_leg or crossbar:
             red, green, blue = 248, 235, 211
