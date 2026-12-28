@@ -1,8 +1,8 @@
-name: Build JARVIS Windows installer
+name: Build AUREL Windows installer
 
 on:
   push:
-    branches: [main, 'maintenance/1.5.4-command-expansion']
+    branches: [main, 'maintenance/1.5.5-aurel-command-fix']
     paths:
       - "package.json"
       - "main.js"
@@ -42,13 +42,13 @@ jobs:
           python .github/scripts/restore_embedded_source.py
           if ($LASTEXITCODE -ne 0) { throw "Electron source restoration failed." }
 
-      - name: Apply always-on JARVIS voice integration
+      - name: Apply always-on AUREL voice integration
         shell: pwsh
         run: |
           python .github/scripts/apply_voice_patch.py
           if ($LASTEXITCODE -ne 0) { throw "Applying JARVIS voice patch failed." }
 
-      - name: Apply no-API internet search fallback
+      - name: Apply AUREL command routing and memory
         shell: pwsh
         run: |
           python .github/scripts/apply_offline_features.py
@@ -59,7 +59,7 @@ jobs:
         shell: pwsh
         run: |
           $package = Get-Content -LiteralPath "package.json" -Raw | ConvertFrom-Json
-          if ($package.version -ne "1.5.4") { throw "Expected JARVIS 1.5.4 package, got $($package.version)." }
+          if ($package.version -ne "1.5.5") { throw "Expected JARVIS 1.5.5 package, got $($package.version)." }
 
       - name: Build offline Russian voice runtime
         shell: pwsh
@@ -174,8 +174,8 @@ jobs:
           & "$voiceRoot/bin/JarvisVoice/JarvisVoice.exe" --model "$voiceRoot/model/vosk-model-small-ru-0.22" --tts-model "$voiceRoot/model/tts/ru_RU-ruslan-medium.onnx" --self-test
           if ($LASTEXITCODE -ne 0) { throw "The packaged offline voice failed its self-test." }
 
-          $installers = @(Get-ChildItem -Path "dist" -Filter "JARVIS-Setup-1.5.4-x64.exe" -File)
-          if ($installers.Count -ne 1) { throw "Expected JARVIS-Setup-1.5.4-x64.exe, but it was not produced." }
+          $installers = @(Get-ChildItem -Path "dist" -Filter "AUREL-Setup-1.5.5-x64.exe" -File)
+          if ($installers.Count -ne 1) { throw "Expected AUREL-Setup-1.5.5-x64.exe, but it was not produced." }
           $installers | ForEach-Object { Write-Host ("INSTALLER: " + $_.FullName + " (" + $_.Length + " bytes)") }
 
       - name: Upload JARVIS Windows installer
