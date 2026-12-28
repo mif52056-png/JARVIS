@@ -325,7 +325,7 @@ function runWindowsAppAction(action, query) {
       const os = require('node:os');
       const path = require('node:path');
       scriptFile = path.join(os.tmpdir(), 'jarvis-app-action-' + process.pid + '-' + Date.now() + '.ps1');
-      fs.writeFileSync(scriptFile, '\\uFEFF' + WINDOWS_APP_ACTION_SCRIPT, { encoding: 'utf8' });
+      fs.writeFileSync(scriptFile, '\uFEFF' + WINDOWS_APP_ACTION_SCRIPT, { encoding: 'utf8' });
       child = spawn('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', scriptFile], {
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
